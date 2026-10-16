@@ -1,3 +1,5 @@
 .DS_Store
 .envrc
 mise.local.toml
+
+**/.claude/settings.local.json
