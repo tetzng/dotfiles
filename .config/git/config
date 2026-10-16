@@ -30,7 +30,8 @@
 
 [delta]
 	navigate = true
-	side-by-side = true
+	; dark = true
+	; side-by-side = true
 
 [github]
 	user = tetzng
@@ -44,6 +45,7 @@
 [core]
 	editor = nvim
 	pager = delta
+	whitespace = trail-space,space-before-tab,cr-at-eol
 
 [fetch]
 	prune = true

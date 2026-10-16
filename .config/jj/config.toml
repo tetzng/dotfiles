@@ -4,6 +4,9 @@
 name = "Teppei Taguchi"
 email = "52838441+tetzng@users.noreply.github.com"
 
+[operation]
+username = "tetzng"
+
 [ui]
 editor = "nvim"
 

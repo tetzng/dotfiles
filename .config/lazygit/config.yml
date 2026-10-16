@@ -1,6 +1,5 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jesseduffield/lazygit/master/schema/config.json
 gui:
-  authorColors: {}
-  branchColors: {}
   scrollHeight: 2
   scrollPastBottom: true
   scrollOffMargin: 2
@@ -29,7 +28,7 @@ gui:
       - blue
     selectedLineBgColor:
       - reverse
-    selectedRangeBgColor:
+    inactiveViewSelectedLineBgColor:
       - blue
     cherryPickedCommitFgColor:
       - blue
@@ -43,6 +42,8 @@ gui:
       - red
     defaultFgColor:
       - default
+    authorColors: {}
+    branchColorPatterns: {}
   commitLength:
     show: true
   showListFooter: true
@@ -61,11 +62,9 @@ gui:
   animateExplosion: true
   portraitMode: "auto"
 git:
-  pagers:
+  diffRenderers:
     - colorArg: "always"
-      pager: "delta --dark --paging=never"
-      useConfig: false
-      externalDiffCommand: ""
+      command: "delta --dark --paging=never"
   commit:
     signOff: false
   merging:
@@ -167,6 +166,7 @@ keybinding:
     toggleWhitespaceInDiffView: "<c-w>"
     increaseContextInDiffView: "}"
     decreaseContextInDiffView: "{"
+    newWorktree: "w"
   status:
     checkForUpdate: "u"
     recentRepos: "<enter>"
@@ -204,8 +204,6 @@ keybinding:
     setUpstream: "u"
     fetchRemote: "f"
     sortOrder: "s"
-  worktrees:
-    viewWorktreeOptions: "w"
   commits:
     squashDown: s
     renameCommit: r
@@ -221,12 +219,11 @@ keybinding:
     pickCommit: p
     revertCommit: t
     cherryPickCopy: c
-    cherryPickCopyRange: C
     pasteCommits: v
     markCommitAsBaseForRebase: B
     tagCommit: T
     checkoutCommit: "<space>"
-    resetCherryPick: "<c-R>"
+    resetCherryPick: "<c-r>"
     copyCommitAttributeToClipboard: "y"
     openLogMenu: "<c-l>"
     openInBrowser: o
@@ -237,8 +234,6 @@ keybinding:
   commitFiles:
     checkoutCommitFile: c
   main:
-    toggleDragSelect: v
-    toggleDragSelect-alt: V
     toggleSelectHunk: a
     pickBothHunks: b
     editSelectHunk: E
@@ -246,13 +241,12 @@ keybinding:
     init: i
     update: u
     bulkMenu: b
-  commitMessage:
-    switchToEditor: "<c-o>"
+    # commitMessage:
 os:
   edit: ""
   editAtLine: ""
   editAtLineAndWait: ""
-  # editInTerminal: ""
+  editInTerminal: true
   openDirInEditor: ""
   editPreset: "nvim"
   open: "open {{filename}}"

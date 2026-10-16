@@ -1,19 +1,58 @@
-prSections:
-- title: My Pull Requests
-  filters: is:open author:@me
-- title: Needs My Review
-  filters: is:pr is:open archived:false sort:updated-desc review-requested:@me
-issuesSections:
-- title: My Issues
-  filters: is:open author:@me
-- title: Assigned
-  filters: is:open assignee:@me
+# yaml-language-server: $schema=https://gh-dash.dev/schema.json
+# prSections:
+#   - title: My Pull Requests
+#     filters: is:open author:@me
+#   - title: Needs My Review
+#     filters: is:pr is:open archived:false sort:updated-desc review-requested:@me
+# issuesSections:
+#   - title: My Issues
+#     filters: is:open author:@me
+#   - title: Assigned
+#     filters: is:open assignee:@me
 defaults:
+  issuesLimit: 20
+  notificationsLimit: 20
+  prApproveComment: LGTM
   preview:
     open: true
     width: 50
   prsLimit: 20
-  issuesLimit: 20
+  refetchIntervalMinutes: 30
   view: prs
 pager:
-  diff: delta
+  diff: diffnav
+# themes/frappe/catppuccin-frappe-lavender.yml
+# theme:
+#   colors:
+#     text:
+#       primary: "#c6d0f5"
+#       secondary: "#babbf1"
+#       inverted: "#232634"
+#       faint: "#b5bfe2"
+#       warning: "#e5c890"
+#       success: "#a6d189"
+#       error: "#e78284"
+#     background:
+#       selected: "#414559"
+#     border:
+#       primary: "#babbf1"
+#       secondary: "#51576d"
+#       faint: "#414559"
+
+# themes/latte/catppuccin-latte-lavender.yml
+theme:
+  colors:
+    text:
+      primary: "#4c4f69"
+      secondary: "#7287fd"
+      inverted: "#dce0e8"
+      faint: "#5c5f77"
+      warning: "#df8e1d"
+      success: "#40a02b"
+      error: "#d20f39"
+    background:
+      selected: "#ccd0da"
+    border:
+      primary: "#7287fd"
+      secondary: "#bcc0cc"
+      faint: "#ccd0da"

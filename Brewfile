@@ -39,6 +39,10 @@ brew "colima"
 brew "curl"
 # Secure runtime for JavaScript and TypeScript
 brew "deno"
+# Syntax-highlighting pager for git and diff output
+brew "git-delta"
+# Git diff pager based on delta but with a file tree
+brew "diffnav"
 # Load/unload environment variables based on $PWD
 brew "direnv"
 # Pack, ship and run any application as a lightweight container
@@ -63,8 +67,6 @@ brew "fzf"
 brew "gh"
 # Distributed revision control system
 brew "git"
-# Syntax-highlighting pager for git and diff output
-brew "git-delta"
 # Prevents you from committing sensitive information to a git repo
 brew "git-secrets"
 # GNU Privacy Guard (OpenPGP)
