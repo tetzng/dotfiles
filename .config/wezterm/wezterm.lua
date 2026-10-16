@@ -2,7 +2,6 @@ local wezterm = require("wezterm")
 local appearance = require("appearance")
 local fonts = require("fonts")
 local keys = require("keys")
-local utils = require("utils")
 local config = wezterm.config_builder()
 
 require("on")
@@ -16,7 +15,9 @@ for _, settings in ipairs({
   fonts,
   keys,
 }) do
-  utils.merge_tables(config, settings)
+  for key, value in pairs(settings) do
+    config[key] = value
+  end
 end
 
 return config

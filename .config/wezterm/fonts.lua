@@ -2,56 +2,32 @@ local wezterm = require("wezterm")
 
 local M = {}
 
+local function italic_font(weight)
+  return wezterm.font_with_fallback({
+    { family = "VictorMono Nerd Font", weight = weight, style = "Italic" },
+    { family = "UDEV Gothic 35NFLG", weight = weight, style = "Italic" },
+  })
+end
+
 M.font = wezterm.font_with_fallback({
   "UDEV Gothic 35NFLG",
   "FiraCode Nerd Font",
 })
 M.font_rules = {
   {
-    intensity = 'Bold',
+    intensity = "Bold",
     italic = true,
-    font = wezterm.font_with_fallback({
-      {
-        family = 'VictorMono Nerd Font',
-        weight = 'Bold',
-        style = 'Italic',
-      },
-      {
-        family = 'UDEV Gothic 35NFLG',
-        weight = 'Bold',
-        style = 'Italic',
-      },
-    }),
+    font = italic_font("Bold"),
   },
   {
-    intensity = 'Half',
+    intensity = "Half",
     italic = true,
-    font = wezterm.font_with_fallback({
-      {
-        family = 'VictorMono Nerd Font',
-        weight = 'DemiBold',
-        style = 'Italic',
-      },
-      {
-        family = 'UDEV Gothic 35NFLG',
-        weight = 'DemiBold',
-        style = 'Italic',
-      },
-    }),
+    font = italic_font("DemiBold"),
   },
   {
-    intensity = 'Normal',
+    intensity = "Normal",
     italic = true,
-    font = wezterm.font_with_fallback({
-      {
-        family = 'VictorMono Nerd Font',
-        style = 'Italic',
-      },
-      {
-        family = 'UDEV Gothic 35NFLG',
-        style = 'Italic',
-      },
-    }),
+    font = italic_font(),
   },
 }
 M.cell_width = 0.9
