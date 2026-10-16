@@ -1,74 +1,24 @@
-[manager]
-layout         = [ 1, 4, 3 ]
-sort_by        = "modified"
-sort_sensitive = false
-sort_reverse   = true
-sort_dir_first = true
-show_hidden    = false
-show_symlink   = true
+#:schema https://yazi-rs.github.io/schemas/yazi.json
 
-[preview]
-tab_size   = 2
-max_width  = 600
-max_height = 900
-cache_dir  = ""
+[mgr]
+sort_by = "mtime"
+sort_reverse = true
 
 [opener]
-folder = [
-	{ exec = 'open -R "$@"', display_name = "Reveal in Finder" },
-	{ exec = '$EDITOR "$@"' },
+edit = [
+  { run = '${EDITOR:-nvim} %s', block = true, desc = "$EDITOR", for = "unix" },
 ]
-archive = [
-	{ exec = 'unar "$1"', display_name = "Extract here" },
+play = [
+  { run = 'open %s', desc = "Play", for = "macos" },
 ]
-text = [
-	{ exec = '$EDITOR "$@"', block = true },
-]
-image = [
-	{ exec = 'open "$@"', display_name = "Open" },
-	{ exec = '''exiftool "$1"; echo "Press enter to exit"; read''', block = true, display_name = "Show EXIF" },
-]
-video = [
-	{ exec = 'mpv "$@"' },
-	{ exec = '''mediainfo "$1"; echo "Press enter to exit"; read''', block = true, display_name = "Show media info" },
-]
-audio = [
-	{ exec = 'mpv "$@"' },
-	{ exec = '''mediainfo "$1"; echo "Press enter to exit"; read''', block = true, display_name = "Show media info" },
-]
-fallback = [
-	{ exec = 'open "$@"', display_name = "Open" },
-	{ exec = 'open -R "$@"', display_name = "Reveal in Finder" },
+reveal = [
+  { run = 'open -R %s', desc = "Reveal in Finder", for = "macos" },
 ]
 
 [open]
-rules = [
-	{ name = "*/", use = "folder" },
-
-	{ mime = "text/*", use = "text" },
-	{ mime = "image/*", use = "image" },
-	{ mime = "video/*", use = "video" },
-	{ mime = "audio/*", use = "audio" },
-	{ mime = "inode/x-empty", use = "text" },
-
-	{ mime = "application/json", use = "text" },
-	{ mime = "*/javascript", use = "text" },
-
-	{ mime = "application/zip", use = "archive" },
-	{ mime = "application/gzip", use = "archive" },
-	{ mime = "application/x-tar", use = "archive" },
-	{ mime = "application/x-bzip", use = "archive" },
-	{ mime = "application/x-bzip2", use = "archive" },
-	{ mime = "application/x-7z-compressed", use = "archive" },
-	{ mime = "application/x-rar", use = "archive" },
-
-	{ mime = "*", use = "fallback" },
+prepend_rules = [
+  { mime = "folder/*", use = ["reveal", "edit"] },
 ]
 
 [tasks]
-micro_workers = 5
-macro_workers = 10
 bizarre_retry = 5
-
-[log]
-enabled = false
