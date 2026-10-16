@@ -80,15 +80,3 @@ sh .config/nvim/tests/run.sh search  # Run one suite
 
 The runner copies the active configuration into temporary XDG directories.
 Search uses installed CLI tools; file operations and Git checks use test fixtures.
-
-## Legacy snapshot
-
-[legacy/2026-10-13](legacy/2026-10-13/) preserves the 104 files present before
-the migration, including uncommitted changes. Keep this snapshot unchanged;
-the active configuration never loads it.
-
-Verify its contents from the repository root:
-
-```sh
-(cd .config/nvim/legacy/2026-10-13 && shasum -a 256 -c ../2026-10-13.sha256)
-```
