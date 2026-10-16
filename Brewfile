@@ -1,10 +1,11 @@
+tap "arto-app/tap"
 tap "bufbuild/buf"
-tap "dart-lang/dart"
 tap "hashicorp/tap"
 tap "homebrew/core"
-tap "leoafarias/fvm"
+tap "modem-dev/tap"
 tap "oven-sh/bun"
 tap "sqldef/sqldef"
+tap "terraform-linters/tap"
 # Run your GitHub Actions locally
 brew "act"
 # Zstandard is a real-time compression algorithm
@@ -25,6 +26,10 @@ brew "aws-vault"
 brew "awscli"
 # Clone of cat(1) with syntax highlighting and Git integration
 brew "bat"
+# Yet another cross-platform graphical process/system monitor
+brew "bottom"
+# New way to see and navigate directory trees
+brew "broot"
 # Resource monitor. C++ version and continuation of bashtop and bpytop
 brew "btop"
 # Binary installation for rust projects
@@ -35,6 +40,8 @@ brew "ccache"
 brew "cmake"
 # Container runtimes on MacOS (and Linux) with minimal setup
 brew "colima"
+# GNU File, Shell, and Text utilities
+brew "coreutils"
 # Get a file from an HTTP, HTTPS or FTP server
 brew "curl"
 # Secure runtime for JavaScript and TypeScript
@@ -53,6 +60,12 @@ brew "docker-buildx"
 brew "docker-compose"
 # Platform keystore credential helper for Docker
 brew "docker-credential-helper"
+# Disk Usage/Free Utility - a better 'df' alternative
+brew "duf"
+# More intuitive version of du in rust
+brew "dust"
+# Utility for exporting data from Ente and decrypt the export from Ente Auth
+brew "ente-cli"
 # Modern, maintained replacement for ls
 brew "eza"
 # Like neofetch, but much faster because written mostly in C
@@ -75,14 +88,22 @@ brew "gnupg"
 brew "go"
 # Task is a task runner/build tool that aims to be simpler and easier to use
 brew "go-task"
+# Smarter Dockerfile linter to validate best practices
+brew "hadolint"
 # Post-modern modal text editor
 brew "helix"
+# Agent multiplexer that lives in your terminal
+brew "herdr"
 # CLI for Heroku
 brew "heroku"
 # Git-compatible distributed version control system
 brew "jj"
+# TUI for interacting with the Jujutsu version control system
+brew "jjui"
 # Lightweight and flexible command-line JSON processor
 brew "jq"
+# Lazier way to manage everything docker
+brew "lazydocker"
 # Simple terminal UI for git commands
 brew "lazygit"
 # Postgres C API library
@@ -113,24 +134,30 @@ brew "pkgconf"
 brew "pngpaste"
 # Python package management tool
 brew "poetry"
+# Modern replacement for ps written in Rust
+brew "procs"
 # Generic machine emulator and virtualizer
 brew "qemu"
 # Cross-platform application and UI framework
 brew "qt"
 # Wrapper around ripgrep that adds multiple rich file types
 brew "ripgrep-all"
+# Intuitive find & replace CLI
+brew "sd"
 # Create beautiful image of your source code
 brew "silicon"
 # Editor of encrypted files
 brew "sops"
 # SQL linter and auto-formatter for Humans
 brew "sqlfluff"
+# CI-Friendly tool to document a database
+brew "tbls"
 # Very fast implementation of tldr in Rust
 brew "tealdeer"
-# Linter for Terraform files
-brew "tflint"
 # Terminal multiplexer
 brew "tmux"
+# Parser generator tool
+brew "tree-sitter-cli"
 # Vi 'workalike' with many additional features
 brew "vim"
 # Internet file retriever
@@ -143,28 +170,30 @@ brew "yazi"
 brew "yq"
 # Pluggable terminal workspace, with terminal multiplexer as the base feature
 brew "zellij"
+# Find security issues in GitHub Actions setups
+brew "zizmor"
 # Shell extension to navigate your filesystem faster
 brew "zoxide"
 # UNIX shell (command interpreter)
 brew "zsh"
 # The best way of working with Protocol Buffers.
-brew "bufbuild/buf/buf"
+brew "bufbuild/buf/buf", trusted: true
 # Terraform
-brew "hashicorp/tap/terraform"
+brew "hashicorp/tap/terraform", trusted: true
+# Desktop-inspired terminal diff viewer for agent-authored changesets
+brew "modem-dev/tap/hunk", trusted: true
 # Incredibly fast JavaScript runtime, bundler, transpiler and package manager - all in one.
-brew "oven-sh/bun/bun"
+brew "oven-sh/bun/bun", trusted: true
 # The easiest idempotent schema management by SQL.
-brew "sqldef/sqldef/mysqldef"
-# View, print, and comment on PDF documents
-cask "adobe-acrobat-reader"
-# GPU-accelerated terminal emulator
-cask "alacritty"
+brew "sqldef/sqldef/mysqldef", trusted: true
+# Utility to add Dynamic Island like features to notch area
+cask "alcove"
 # Tools for building Android applications
 cask "android-studio"
-# AI Coding Agent IDE
-cask "antigravity"
 # Chromium based browser
 cask "arc"
+# The Art of Reading Markdown.
+cask "arto-app/tap/arto", trusted: true
 # Web browser focusing on privacy
 cask "brave-browser"
 # OpenAI's official ChatGPT desktop app
@@ -175,12 +204,12 @@ cask "claude"
 cask "claude-code"
 # OpenAI's coding agent that runs in your terminal
 cask "codex"
-# Write, edit, and chat about your code with AI
-cask "cursor"
-# Voice and text chat software
-cask "discord"
+# Brings the power of Copilot coding agent directly to your terminal
+cask "copilot-cli"
 # Desktop client for Ente Auth
 cask "ente-auth"
+# Collaborative team software
+cask "figma"
 # Web browser
 cask "firefox"
 cask "font-cica"
@@ -196,8 +225,6 @@ cask "gcloud-cli"
 cask "ghostty"
 # Web browser
 cask "google-chrome"
-# Japanese input software
-cask "google-japanese-ime"
 # Tools to protect your emails and files
 cask "gpg-suite"
 # Customize keymap, shortcuts, and gesture pad behavior on HHKB Studio
@@ -207,23 +234,13 @@ cask "karabiner-elements"
 # Open-source keystroke visualiser
 cask "keycastr"
 # App to manage software development and track bugs
-cask "linear-linear"
+cask "linear"
 # Discover, download, and run local LLMs
 cask "lm-studio"
-# Mouse utility to add gesture functions and smooth scrolling to 3rd party mice
-cask "mac-mouse-fix"
 # SKK Input Method
 cask "macskk"
-# Provides updates to various Microsoft products
-cask "microsoft-auto-update"
-# Multi-platform web browser
-cask "microsoft-edge"
-# Spreadsheet software
-cask "microsoft-excel"
-# Meet, chat, call, and collaborate in just one place
-cask "microsoft-teams"
-# AI-powered translator
-cask "nani"
+# Window dimming utility
+cask "monocle-app"
 # Neovim Client
 cask "neovide-app"
 # Reverse proxy, secure introspectable tunnels to localhost
@@ -234,16 +251,16 @@ cask "notion"
 cask "obsidian"
 # Get up and running with large language models locally
 cask "ollama-app"
+# Translator focused on Japanese
+cask "plamo-translate"
 # Collaboration platform for API development
 cask "postman"
-# IDE for professional Python development
-cask "pycharm"
 # Control your tools with a few keystrokes
 cask "raycast"
-# Software for Realforce keyboards and mice
-cask "realforce"
-# Rust IDE
-cask "rustrover"
+# Screenshot measurement and annotation tool
+cask "shottr"
+# Instant messaging application focusing on security
+cask "signal"
 # Team communication and collaboration software
 cask "slack"
 # Music streaming service
@@ -252,14 +269,12 @@ cask "spotify"
 cask "tableplus"
 # Mesh VPN based on WireGuard
 cask "tailscale-app"
+# Pluggable Terraform linter
+cask "terraform-linters/tap/tflint", trusted: true
 # To-do & task list manager
 cask "ticktick"
 # Virtual machines UI using QEMU
 cask "utm"
-# Open-source code editor
-cask "visual-studio-code"
-# JavaScript IDE
-cask "webstorm"
 # GPU-accelerated cross-platform terminal emulator and multiplexer
 cask "wezterm"
 # Network protocol analyzer
@@ -275,6 +290,7 @@ cask "zulip"
 go "github.com/air-verse/air"
 go "github.com/spf13/cobra-cli"
 go "github.com/go-fuego/fuego/cmd/fuego"
+go "github.com/mitsuhiko/gh-issue-sync/cmd/gh-issue-sync"
 go "github.com/ramya-rao-a/go-outline"
 go "golang.org/x/tools/cmd/goimports"
 go "github.com/golangci/golangci-lint/cmd/golangci-lint"
@@ -296,8 +312,10 @@ go "golang.org/x/tools/cmd/stringer"
 go "github.com/tetzng/typolice/cmd/typolice"
 go "github.com/google/yamlfmt/cmd/yamlfmt"
 cargo "axum-example"
+cargo "cargo-deny"
 cargo "cargo-dist"
 cargo "cargo-insta"
+cargo "cargo-llvm-cov"
 cargo "cargo-make"
 cargo "cargo-mutants"
 cargo "cargo-shuttle"
@@ -309,4 +327,6 @@ cargo "just"
 cargo "loco-cli"
 cargo "rustlings"
 cargo "sea-orm-cli"
+cargo "version-lsp"
 cargo "wasm-pack"
+npm "corepack"

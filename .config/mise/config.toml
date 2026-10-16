@@ -3,10 +3,10 @@ flutter = "latest"
 golangci-lint = "latest"
 neovim = "latest"
 node = "lts"
-"npm:tree-sitter-cli" = "latest"
-pnpm = "10"
+pnpm = "12"
 python = "latest"
 ruby = "latest"
+zig = "latest"
 
 [settings]
 idiomatic_version_file_enable_tools = ["python", "node"]
