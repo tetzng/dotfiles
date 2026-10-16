@@ -1,5 +1,7 @@
+[language-server.rust-analyzer.config]
+cargo.features = "all"
+check.command = "clippy"
+
 [[language]]
 name = "rust"
-indent = { tab-width = 2, unit = "  "}
-config.cargo.features = "all"
-config.rust-analyzer.check.command = "clippy"
+indent = { tab-width = 2, unit = "  " }

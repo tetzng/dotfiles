@@ -2,18 +2,14 @@ theme = "catppuccin_frappe"
 
 [editor]
 scroll-lines = 1
-cursorline = false
-auto-save = false
 completion-trigger-len = 1
 true-color = true
 color-modes = true
-auto-pairs = true
 rulers = [120]
 idle-timeout = 50
 
 [editor.cursor-shape]
 insert = "bar"
-normal = "block"
 select = "underline"
 
 [editor.indent-guides]
@@ -33,7 +29,6 @@ left = [
   "total-line-numbers",
   "file-encoding",
 ]
-center = []
 right = [
   "selections",
   "primary-selection-length",
