@@ -1,8 +1,0 @@
-[[plugins]]
-repo = "h-matsuo/fish-color-scheme-switcher"
-
-[[plugins]]
-repo = "jorgebucaran/autopair.fish"
-
-[[plugins]]
-repo = "catppuccin/fish"

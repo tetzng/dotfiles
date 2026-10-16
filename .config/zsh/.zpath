@@ -1,0 +1,26 @@
+# Keep user and keg-only tools ahead of Homebrew and system binaries.
+typeset -U path PATH
+typeset -a _dotfiles_preferred_paths _dotfiles_existing_paths
+
+_dotfiles_preferred_paths=(
+  "$HOME/.local/share/mise/shims"
+  "$HOME/.local/bin"
+  "$HOME/dev/bin"
+  "$HOME/.cargo/bin"
+  "$HOME/go/bin"
+  "$HOME/.pub-cache/bin"
+  /opt/homebrew/opt/curl/bin
+  /opt/homebrew/opt/libpq/bin
+  /opt/homebrew/bin
+  /opt/homebrew/sbin
+)
+
+_dotfiles_existing_paths=()
+for _dotfiles_path in "${_dotfiles_preferred_paths[@]}"; do
+  [[ -d $_dotfiles_path ]] && _dotfiles_existing_paths+=("$_dotfiles_path")
+done
+
+path=("${_dotfiles_existing_paths[@]}" "${path[@]}")
+
+unset _dotfiles_preferred_paths _dotfiles_existing_paths _dotfiles_path
+export PATH

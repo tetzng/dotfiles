@@ -1,0 +1,60 @@
+#!/usr/bin/env fish
+
+set -l repo_root (path resolve (path dirname (status filename))/../..)
+set -l config_file "$repo_root/.config/fish/config.fish"
+set -l test_home (mktemp -d)
+
+if test -z "$test_home"
+    printf 'not ok - creates an isolated home directory\n' >&2
+    exit 1
+end
+
+# Avoid fish's first-start background generation while this temporary home is removed.
+mkdir -p "$test_home/.config/fish/themes" \
+    "$test_home/.cache/fish/generated_completions"
+cp "$repo_root/.config/fish/themes/catppuccin-frappe.theme" \
+    "$test_home/.config/fish/themes/"
+
+# Without the old migration snippet, config.fish must still enable hybrid keys.
+# Setting fish_default_key_bindings instead of fish_key_bindings loses insert mode.
+set -l source_command \
+    "source "(string escape -- "$config_file")"; __fish_config_interactive; bind --preset --mode insert ctrl-a; abbr --show"
+set -l output (env \
+    HOME="$test_home" \
+    XDG_CONFIG_HOME="$test_home/.config" \
+    XDG_DATA_HOME="$test_home/.local/share" \
+    XDG_CACHE_HOME="$test_home/.cache" \
+    fish --no-config --interactive --command "$source_command" 2>/dev/null)
+set -l result $status
+set -l output_text (string join \n -- $output)
+set -l expected_brewfile "$test_home/dev/dotfiles/Brewfile"
+set -l failures 0
+
+if test $result -ne 0
+    printf 'not ok - loads fish config in an isolated interactive shell\n' >&2
+    set failures (math $failures + 1)
+end
+
+if string match --quiet -- '*-M insert ctrl-a beginning-of-line*' "$output_text"
+    printf 'ok - hybrid insert mode retains Emacs line navigation without migration files\n'
+else
+    printf 'not ok - hybrid insert mode retains Emacs line navigation without migration files\n' >&2
+    set failures (math $failures + 1)
+end
+
+if string match --quiet -- "*brew bundle dump*--file=*$expected_brewfile*" \
+        "$output_text"
+    printf 'ok - bb always targets the dotfiles Brewfile\n'
+else
+    printf 'not ok - bb always targets the dotfiles Brewfile\n' >&2
+    printf '  expected path: %s\n' "$expected_brewfile" >&2
+    set failures (math $failures + 1)
+end
+
+command rm -rf -- "$test_home"
+
+if test $failures -gt 0
+    exit 1
+end
+
+printf 'all fish config tests passed\n'

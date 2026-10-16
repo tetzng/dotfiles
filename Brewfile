@@ -5,7 +5,6 @@ tap "homebrew/core"
 tap "leoafarias/fvm"
 tap "oven-sh/bun"
 tap "sqldef/sqldef"
-tap "tetzng/pez", "git@github.com:tetzng/homebrew-pez.git"
 # Run your GitHub Actions locally
 brew "act"
 # Zstandard is a real-time compression algorithm
@@ -92,8 +91,6 @@ brew "llvm"
 brew "lsd"
 # Package manager for the Lua programming language
 brew "luarocks"
-# Polyglot runtime manager (asdf rust clone)
-brew "mise"
 # Open source relational database management system
 brew "mysql"
 # Netwide Assembler (NASM) is an 80x86 assembler
@@ -120,16 +117,12 @@ brew "qemu"
 brew "qt"
 # Wrapper around ripgrep that adds multiple rich file types
 brew "ripgrep-all"
-# Fast, configurable, shell plugin manager
-brew "sheldon"
 # Create beautiful image of your source code
 brew "silicon"
 # Editor of encrypted files
 brew "sops"
 # SQL linter and auto-formatter for Humans
 brew "sqlfluff"
-# Cross-shell prompt for astronauts
-brew "starship"
 # Very fast implementation of tldr in Rust
 brew "tealdeer"
 # Linter for Terraform files
@@ -160,8 +153,6 @@ brew "hashicorp/tap/terraform"
 brew "oven-sh/bun/bun"
 # The easiest idempotent schema management by SQL.
 brew "sqldef/sqldef/mysqldef"
-# A Rust-based plugin manager for fish.
-brew "tetzng/pez/pez"
 # View, print, and comment on PDF documents
 cask "adobe-acrobat-reader"
 # GPU-accelerated terminal emulator
