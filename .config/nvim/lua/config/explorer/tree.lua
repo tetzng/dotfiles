@@ -1,0 +1,51 @@
+local M = {}
+local uv = vim.uv
+local MAX_ENTRIES = 2000
+
+function M.contains(root, path)
+  return path == root or path:sub(1, #root + (root == "/" and 0 or 1)) == (root == "/" and root or root .. "/")
+end
+
+function M.is_cycle(root, path)
+  local resolved = uv.fs_realpath(path)
+  local parent = vim.fs.dirname(path)
+  while resolved and parent and M.contains(root, parent) do
+    if uv.fs_realpath(parent) == resolved then return true end
+    if parent == root then break end
+    parent = vim.fs.dirname(parent)
+  end
+  return false
+end
+
+-- Read one expanded directory asynchronously; never scan a whole subtree.
+function M.read(path, callback)
+  local request, start_error = uv.fs_scandir(path, function(err, handle)
+    local entries, limited = {}, false
+    if not err then
+      while true do
+        local name, kind = uv.fs_scandir_next(handle)
+        if not name then break end
+        if name ~= ".git" then
+          if #entries >= MAX_ENTRIES then limited = true; break end
+          local full = vim.fs.joinpath(path, name)
+          local link = kind == "link"
+          if link or kind == "unknown" then
+            local stat = uv.fs_stat(full)
+            kind = stat and stat.type or kind
+          end
+          entries[#entries + 1] = { name = name, path = full, directory = kind == "directory",
+            link = link, hidden = name:sub(1, 1) == "." }
+        end
+      end
+      table.sort(entries, function(a, b)
+        if a.directory ~= b.directory then return a.directory end
+        if a.name:lower() ~= b.name:lower() then return a.name:lower() < b.name:lower() end
+        return a.name < b.name
+      end)
+    end
+    vim.schedule(function() callback(entries, err, limited) end)
+  end)
+  if not request then vim.schedule(function() callback({}, start_error or "Could not read directory") end) end
+end
+
+return M

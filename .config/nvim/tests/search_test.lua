@@ -1,0 +1,353 @@
+local function fail(message)
+  io.stderr:write(message .. "\n")
+  vim.cmd("cquit 1")
+end
+
+if vim.fn.exists(":SearchFiles") ~= 2 or vim.fn.exists(":SearchGrep") ~= 2 then
+  fail("FAIL: file search and live grep commands are not registered")
+end
+
+local search = require("config.search")
+local base = assert(vim.uv.fs_realpath(vim.env.NVIM_CONFIG_TEST_DIR))
+local project = base .. "/project (test) ' space"
+local worker = vim.fn.stdpath("config") .. "/lua/config/search/worker.lua"
+local failures, passed = 0, 0
+local notifications = {}
+vim.notify = function(message, level)
+  notifications[#notifications + 1] = { message = message, level = level }
+end
+
+local function write(path, contents)
+  vim.fn.mkdir(vim.fs.dirname(path), "p")
+  local file = assert(io.open(path, "wb"))
+  file:write(contents)
+  file:close()
+end
+
+write(project .. "/.git/HEAD", "ref: refs/heads/main\n")
+write(project .. "/.git/config", "[core]\nrepositoryformatversion = 0\n")
+write(project .. "/.gitignore", "ignored.txt\n")
+write(project .. "/ignored.txt", "search_needle\n")
+write(project .. "/.hidden.txt", "hidden_visible\n")
+write(project .. "/.git/private", "search_needle\n")
+write(project .. "/src/main.lua", "local value = 1\n-- search_needle 日本語\n")
+write(project .. "/other.txt", "original\n")
+local unusual = project .. "/odd ' $(touch file_injected):\tline\nname.lua"
+write(unusual, "-- preview_marker\n-- oddneedle\n")
+write(project .. "/shell.txt", "`touch query_injected`\n")
+write(project .. "/$HOME.txt", "literal_filename_marker\n")
+write(project .. "/binary.bin", "abc\0def")
+write(project .. "/large.txt", string.rep("x", 2 * 1024 * 1024 + 1))
+vim.cmd.cd(vim.fn.fnameescape(base))
+
+local function test(name, fn)
+  local ok, err = pcall(fn)
+  if ok then
+    passed = passed + 1
+    print("ok - " .. name)
+  else
+    failures = failures + 1
+    io.stderr:write("FAIL - " .. name .. ": " .. tostring(err) .. "\n")
+    io.stderr:write("current file: " .. vim.inspect(vim.api.nvim_buf_get_name(0)) .. "\n")
+    if #notifications > 0 then io.stderr:write(vim.inspect(notifications[#notifications]) .. "\n") end
+    search.close()
+  end
+end
+
+local function records(data)
+  local result = {}
+  for record in data:gmatch("([^%z]+)%z") do
+    local path, line, col, label = record:match("^([^\t]+)\t(%d+)\t(%d+)\t(.*)$")
+    assert(path, "malformed candidate")
+    result[#result + 1] = path == "!" and { message = label }
+      or { path = vim.base64.decode(path), lnum = tonumber(line), col = tonumber(col), label = label }
+  end
+  return result
+end
+
+local function source(mode, query, ignored, root)
+  local result = vim.system({ vim.v.progpath, "-l", worker, mode, root or project, query or "", ignored and "1" or "0" },
+    { timeout = 10000 }):wait()
+  assert(result.code == 0, result.stderr)
+  return records(result.stdout)
+end
+
+test("file candidates preserve unusual names, show hidden files and respect ignore rules", function()
+  local found = {}
+  for _, entry in ipairs(source("files")) do
+    assert(not entry.message, entry.message)
+    found[entry.path] = true
+    assert(not entry.label:find("[\r\n\t\27]"), "control character in display label")
+  end
+  assert(found[unusual] and found[project .. "/.hidden.txt"])
+  assert(not found[project .. "/ignored.txt"] and not found[project .. "/.git/private"])
+  local included = {}
+  for _, entry in ipairs(source("files", "", true)) do included[entry.path or ""] = true end
+  assert(included[project .. "/ignored.txt"] and not included[project .. "/.git/private"])
+end)
+
+test("rg JSON keeps colon/newline filenames and exact match locations", function()
+  local matches = source("grep", "oddneedle")
+  assert(#matches == 1 and matches[1].path == unusual)
+  assert(matches[1].lnum == 2 and matches[1].col == 4)
+  matches = source("grep", "search_needle")
+  assert(#matches == 1 and matches[1].path == project .. "/src/main.lua")
+  assert(matches[1].lnum == 2 and matches[1].col == 4)
+end)
+
+test("environment-variable syntax in filenames stays literal", function()
+  local result = source("grep", "literal_filename_marker")
+  assert(#result == 1 and result[1].path == project .. "/$HOME.txt")
+end)
+
+test("invalid regex is visible and empty query does not search every line", function()
+  assert(#source("grep", "") == 0)
+  local result = source("grep", "[")
+  assert(#result == 1 and result[1].message:find("regex", 1, true))
+  assert(#source("grep", "not_present_anywhere") == 0)
+end)
+
+test("large result sets are bounded and show that results were truncated", function()
+  local root = base .. "/many"
+  write(root .. "/rows.txt", string.rep("needle\n", 10050))
+  local result = source("grep", "needle", false, root)
+  assert(#result == 10001 and result[#result].message)
+end)
+
+test("preview shows the matched line and handles binary/large files", function()
+  local function preview(path, line)
+    local result = vim.system({ vim.v.progpath, "-l", worker, "preview", vim.base64.encode(path), tostring(line) },
+      { timeout = 5000, env = { FZF_PREVIEW_LINES = "20", FZF_PREVIEW_COLUMNS = "70" } }):wait()
+    assert(result.code == 0, result.stderr)
+    return result.stdout
+  end
+  assert(preview(unusual, 2):find("oddneedle", 1, true))
+  assert(preview(project .. "/binary.bin", 1):find("binary file", 1, true))
+  assert(preview(project .. "/large.txt", 1):find("exceeds 2 MiB", 1, true))
+  assert(vim.fn.filereadable(project .. "/file_injected") == 0)
+end)
+
+test("preview works without bat", function()
+  local result = vim.system({ vim.v.progpath, "-l", worker, "preview", vim.base64.encode(unusual), "2" },
+    { timeout = 5000, env = { PATH = base .. "/no-commands", NVIM_SEARCH_BAT = "" } }):wait()
+  assert(result.code == 0 and result.stdout:find("oddneedle", 1, true))
+  assert(not result.stdout:find("\27", 1, true))
+end)
+
+local function current_picker()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    local buf = vim.api.nvim_win_get_buf(win)
+    if vim.bo[buf].buftype == "terminal" then
+      return { win = win, buf = buf, job = vim.b[buf].terminal_job_id }
+    end
+  end
+end
+
+local function wait_for(fn, message)
+  if vim.wait(6000, fn, 20) then return end
+  local picker = current_picker()
+  if picker then
+    io.stderr:write(table.concat(vim.api.nvim_buf_get_lines(picker.buf, 0, -1, false), "\n") .. "\n")
+  end
+  if #notifications > 0 then io.stderr:write(vim.inspect(notifications[#notifications]) .. "\n") end
+  error(message)
+end
+
+local function shown(picker, text)
+  if not vim.api.nvim_buf_is_valid(picker.buf) then return false end
+  return table.concat(vim.api.nvim_buf_get_lines(picker.buf, 0, -1, false), "\n"):find(text, 1, true) ~= nil
+end
+
+local function open(mode, query)
+  vim.api.nvim_cmd({ cmd = "edit", args = { project .. "/src/main.lua" } }, {})
+  search[mode]()
+  local picker = assert(current_picker(), "picker did not open")
+  wait_for(function() return shown(picker, mode == "files" and "Files>" or "Search>") end, "initial UI did not render")
+  if query then vim.api.nvim_chan_send(picker.job, query) end
+  return picker
+end
+
+local function accept(picker, key)
+  vim.api.nvim_chan_send(picker.job, key or "\r")
+  wait_for(function() return not vim.api.nvim_win_is_valid(picker.win) end, "picker did not close")
+end
+
+test("real fzf preview and selection safely open an unusual filename", function()
+  local picker = open("files", "odd")
+  wait_for(function() return shown(picker, "preview_marker") end, "preview did not render")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == unusual)
+  assert(vim.fn.filereadable(project .. "/file_injected") == 0)
+end)
+
+test("live grep escapes the query and jumps to the result location", function()
+  local picker = open("grep", "`touch query_injected`")
+  wait_for(function() return shown(picker, "shell.txt:1:1") end, "live grep result did not render")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == project .. "/shell.txt")
+  assert(vim.fn.filereadable(project .. "/query_injected") == 0)
+  picker = open("grep", "oddneedle")
+  wait_for(function() return shown(picker, ":2:4") end, "match coordinates did not render")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == unusual)
+  assert(vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 2, 3 }))
+end)
+
+test("filenames containing environment variables can be previewed and opened", function()
+  local picker = open("files", "$HOME.txt")
+  wait_for(function() return shown(picker, "literal_filename_marker") end, "literal filename preview missing")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == project .. "/$HOME.txt")
+end)
+
+test("Git roots containing environment-variable syntax stay literal", function()
+  local root = base .. "/$USER repo"
+  write(root .. "/.git", "gitdir: " .. project .. "/.git\n")
+  write(root .. "/nested/current.txt", "root_marker\n")
+  write(root .. "/root-only.txt", "root_only_marker\n")
+  for _, entry in ipairs(source("files", "", true, root)) do
+    assert(entry.path ~= root .. "/.git", "worktree .git file must be excluded")
+  end
+  vim.api.nvim_set_current_buf(vim.fn.bufadd(root .. "/nested/current.txt"))
+  search.files()
+  local picker = assert(current_picker(), "literal Git root did not open")
+  wait_for(function() return shown(picker, "Files>") end, "literal root UI missing")
+  vim.api.nvim_chan_send(picker.job, "root-only.txt")
+  wait_for(function() return shown(picker, "root_only_marker") end, "literal Git root result missing")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == root .. "/root-only.txt")
+end)
+
+test("cancel preserves a dirty buffer and removes terminal job/buffer", function()
+  local picker = open("files", "main")
+  local original = vim.fn.bufnr(project .. "/src/main.lua")
+  vim.api.nvim_buf_set_lines(original, 0, 1, false, { "unsaved change" })
+  accept(picker, "\27")
+  assert(vim.bo[original].modified)
+  assert(vim.fn.readfile(project .. "/src/main.lua")[1] == "local value = 1")
+  assert(not vim.api.nvim_buf_is_valid(picker.buf))
+  assert(vim.fn.jobwait({ picker.job }, 0)[1] ~= -1)
+  vim.api.nvim_buf_set_lines(original, 0, 1, false, { "local value = 1" })
+  vim.bo[original].modified = false
+end)
+
+test("vertical split keeps the original window", function()
+  local before = #vim.api.nvim_list_wins()
+  local picker = open("files", "other.txt")
+  wait_for(function() return shown(picker, "original") end, "selection preview missing")
+  accept(picker, "\22")
+  assert(#vim.api.nvim_list_wins() == before + 1)
+  assert(vim.api.nvim_buf_get_name(0) == project .. "/other.txt")
+  vim.cmd.close()
+end)
+
+test("selected results can be kept in quickfix", function()
+  local picker = open("grep", "search_needle")
+  wait_for(function() return shown(picker, "main.lua:2:4") end, "grep result missing")
+  accept(picker, "\17")
+  local list = vim.fn.getqflist()
+  assert(#list == 1 and list[1].lnum == 2 and list[1].col == 4)
+  assert(vim.api.nvim_buf_get_name(list[1].bufnr) == project .. "/src/main.lua")
+  assert(vim.bo.buftype == "quickfix")
+  vim.cmd.cclose()
+end)
+
+test("all matching entries can be selected into quickfix", function()
+  local candidates, expected = source("files"), {}
+  for _, entry in ipairs(candidates) do
+    if entry.path and entry.path:sub(-4) == ".txt" then expected[#expected + 1] = entry.path end
+  end
+  local picker = open("files", ".txt")
+  -- One visible filename can arrive while rg is still streaming the rest.
+  -- Wait for every fixture candidate before selecting, then for fzf's selection.
+  local counts = ("%d/%d"):format(#expected, #candidates)
+  wait_for(function() return shown(picker, counts .. " (0)") end, "complete file matches missing")
+  vim.api.nvim_chan_send(picker.job, "\27a")
+  wait_for(function() return shown(picker, counts .. " (" .. #expected .. ")") end, "all matches were not selected")
+  accept(picker, "\17")
+  local list, names = vim.fn.getqflist(), {}
+  for _, item in ipairs(list) do names[vim.api.nvim_buf_get_name(item.bufnr)] = true end
+  assert(#list == #expected, "quickfix did not retain every selected entry")
+  for _, path in ipairs(expected) do assert(names[path], "quickfix omitted " .. path) end
+  assert(not names[project .. "/ignored.txt"])
+  vim.cmd.cclose()
+end)
+
+test("opening another file preserves unsaved edits", function()
+  local picker = open("files", "other.txt")
+  local original = vim.fn.bufnr(project .. "/src/main.lua")
+  vim.api.nvim_buf_set_lines(original, 0, 1, false, { "keep unsaved" })
+  wait_for(function() return shown(picker, "original") end, "selection preview missing")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == project .. "/other.txt")
+  assert(vim.bo[original].modified and vim.api.nvim_buf_get_lines(original, 0, 1, false)[1] == "keep unsaved")
+  assert(vim.fn.readfile(project .. "/src/main.lua")[1] == "local value = 1")
+  vim.api.nvim_buf_set_lines(original, 0, 1, false, { "local value = 1" })
+  vim.bo[original].modified = false
+end)
+
+test("explicit command directory with spaces and bang includes ignored files", function()
+  vim.cmd.enew()
+  vim.cmd("SearchFiles! " .. vim.fn.fnameescape(project))
+  local picker = assert(current_picker(), "explicit directory did not open")
+  wait_for(function() return shown(picker, "Files>") end, "explicit directory did not render")
+  vim.api.nvim_chan_send(picker.job, "ignored.txt")
+  wait_for(function() return shown(picker, "search_needle") end, "ignored file was excluded")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == project .. "/ignored.txt")
+end)
+
+test("files outside a repository fall back to the working directory", function()
+  write(base .. "/outside.txt", "outside\n")
+  vim.api.nvim_cmd({ cmd = "edit", args = { base .. "/outside.txt" } }, {})
+  vim.cmd.cd(vim.fn.fnameescape(base .. "/many"))
+  search.files()
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "rows.txt") end, "cwd fallback did not search the current directory")
+  accept(picker, "\27")
+  vim.cmd.cd(vim.fn.fnameescape(base))
+end)
+
+test("closing the float externally stops the job, and a new picker can open", function()
+  local picker = open("files")
+  vim.api.nvim_win_close(picker.win, true)
+  wait_for(function() return vim.fn.jobwait({ picker.job }, 0)[1] ~= -1 end, "orphaned fzf job")
+  assert(not vim.api.nvim_buf_is_valid(picker.buf))
+  picker = open("files")
+  accept(picker, "\27")
+end)
+
+test("invalid search directory reports a useful error without opening UI", function()
+  local count = #notifications
+  search.files({ cwd = base .. "/does-not-exist" })
+  assert(not current_picker() and #notifications == count + 1)
+end)
+
+test("file search from the explorer opens the result in the editor and preserves the tree", function()
+  vim.api.nvim_cmd({ cmd = "edit", args = { project .. "/src/main.lua" } }, {})
+  local origin = vim.api.nvim_get_current_win()
+  local explorer = require("config.explorer")
+  explorer.open()
+  local tree_win, tree_buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  assert(vim.bo[tree_buf].filetype == "explorer")
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-p>", true, false, true), "xt", false)
+  local picker = assert(current_picker(), "search did not open from explorer")
+  wait_for(function() return shown(picker, "Files>") end, "file search did not render")
+  vim.api.nvim_chan_send(picker.job, "other.txt")
+  wait_for(function() return shown(picker, "original") end, "explorer root was not searched")
+  accept(picker)
+  assert(vim.api.nvim_get_current_win() == origin and vim.api.nvim_buf_get_name(0) == project .. "/other.txt")
+  assert(vim.api.nvim_win_is_valid(tree_win) and vim.api.nvim_win_get_buf(tree_win) == tree_buf)
+  assert(vim.bo[tree_buf].filetype == "explorer")
+  explorer.close()
+end)
+
+test("search dependency health check is available", function()
+  vim.cmd("checkhealth config")
+  local report = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  assert(report:find("Custom reader configuration", 1, true) and report:find("rg:", 1, true) and report:find("fzf:", 1, true))
+end)
+
+if failures > 0 then fail(tostring(failures) .. " search tests failed") end
+print(tostring(passed) .. " search tests passed")
+vim.cmd("qa!")

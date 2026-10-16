@@ -1,0 +1,184 @@
+local M = {}
+local entries = require("config.search.entries")
+local paths = require("config.paths")
+local worker = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/search/worker.lua"
+local active
+
+local function notify(message)
+  vim.notify(message, vim.log.levels.WARN, { title = "Search" })
+end
+
+local function dimensions()
+  if vim.o.columns < 40 or vim.o.lines < 12 then return nil end
+  local width = math.max(36, math.floor(vim.o.columns * 0.9))
+  local height = math.max(8, math.floor((vim.o.lines - vim.o.cmdheight - 2) * 0.85))
+  return { relative = "editor", width = width, height = height,
+    row = math.floor((vim.o.lines - height - 2) / 2), col = math.floor((vim.o.columns - width) / 2),
+    style = "minimal", border = "rounded" }
+end
+
+local function cleanup(session)
+  session.done = true
+  if active == session then active = nil end
+  if session.group then pcall(vim.api.nvim_del_augroup_by_id, session.group) end
+  if session.job then pcall(vim.fn.jobstop, session.job) end
+  if session.win and vim.api.nvim_win_is_valid(session.win) then
+    pcall(vim.api.nvim_win_close, session.win, true)
+  end
+  if session.buf and vim.api.nvim_buf_is_valid(session.buf) then
+    pcall(vim.api.nvim_buf_delete, session.buf, { force = true })
+  end
+  vim.fn.delete(session.temp, "rf")
+  if vim.api.nvim_win_is_valid(session.origin) then vim.api.nvim_set_current_win(session.origin) end
+  vim.cmd.stopinsert()
+end
+
+function M.close()
+  if active then cleanup(active) end
+end
+
+local function selected(result)
+  local ending = result:find("\0", 1, true)
+  if not ending then return "", {} end
+  local action, choices = result:sub(1, ending - 1), {}
+  for record in result:sub(ending + 1):gmatch("([^%z]+)%z") do
+    local entry = entries.decode(record)
+    if entry and entry.message then notify(entry.message)
+    elseif entry then choices[#choices + 1] = entry end
+  end
+  return action, choices
+end
+
+local function open_result(action, choices, root)
+  if #choices == 0 then return end
+  if action == "ctrl-q" or #choices > 1 then
+    local items = {}
+    for _, entry in ipairs(choices) do
+      items[#items + 1] = { filename = entry.path, lnum = entry.lnum, col = entry.col, text = entry.text }
+    end
+    vim.fn.setqflist({}, " ", { title = "Search: " .. entries.display(root), items = items })
+    if action == "ctrl-q" then vim.cmd.copen(); return end
+  end
+  local entry = choices[1]
+  if vim.fn.filereadable(entry.path) == 0 then notify("File not found: " .. entries.display(entry.path)); return end
+  local ok, err = pcall(function()
+    -- Ex commands remove newlines from filenames even with structured arguments.
+    -- Buffer APIs preserve the exact filename returned by rg.
+    local buf = vim.fn.bufadd(entry.path)
+    vim.fn.bufload(buf)
+    vim.bo[buf].buflisted = true
+    local command = ({ ["ctrl-v"] = "vsplit", ["ctrl-x"] = "split", ["ctrl-t"] = "tabnew" })[action]
+    if command then vim.api.nvim_cmd({ cmd = command }, {}) end
+    vim.api.nvim_set_current_buf(buf)
+    local line = math.min(entry.lnum, vim.api.nvim_buf_line_count(0))
+    local text = vim.api.nvim_buf_get_lines(0, line - 1, line, false)[1] or ""
+    vim.api.nvim_win_set_cursor(0, { line, math.min(entry.col - 1, #text) })
+    vim.cmd("normal! zz")
+  end)
+  if not ok then notify("Could not open file: " .. tostring(err)) end
+end
+
+local function finish(session, code)
+  if session.done then return end
+  local diagnostic = ""
+  if code ~= 0 and code ~= 1 and code ~= 130 and vim.api.nvim_buf_is_valid(session.buf) then
+    diagnostic = table.concat(vim.api.nvim_buf_get_lines(session.buf, 0, -1, false), " "):sub(1, 1000)
+  end
+  local result = ""
+  local file = io.open(session.temp .. "/result", "rb")
+  if file then result = file:read(8 * 1024 * 1024 + 4096) or ""; file:close() end
+  cleanup(session)
+  if code == 0 then
+    local action, choices = selected(result)
+    open_result(action, choices, session.root)
+  elseif code ~= 1 and code ~= 130 then
+    notify("Search UI exited (code " .. code .. "): " .. diagnostic)
+  end
+end
+
+local function start(mode, opts)
+  opts = opts or {}
+  local fzf, rg = vim.fn.exepath("fzf"), vim.fn.exepath("rg")
+  if fzf == "" or rg == "" then notify("Search requires rg and fzf. Run :checkhealth config to check dependencies."); return end
+  local config = dimensions()
+  if not config then notify("Search requires a window of at least 40 columns and 12 lines."); return end
+  local root = opts.cwd
+  if not root or root == "" then
+    local filename = vim.bo.buftype == "" and vim.api.nvim_buf_get_name(0) or ""
+    root = paths.git_root(filename)
+    root = root or vim.fn.getcwd()
+  end
+  root = vim.fs.normalize(vim.fn.fnamemodify(root, ":p"), { expand_env = false })
+  if vim.fn.isdirectory(root) == 0 then notify("Search directory not found: " .. entries.display(root)); return end
+  M.close()
+  local session = { temp = vim.fn.tempname(), root = root, origin = vim.api.nvim_get_current_win() }
+  local created, err = vim.uv.fs_mkdir(session.temp, 448) -- 0700
+  if not created then notify("Could not create a temporary search directory: " .. tostring(err)); return end
+  active = session
+  local ok, failure = pcall(function()
+    config.title = " " .. (mode == "files" and "Files" or "Text search") .. (opts.ignored and " (include ignored)" or "") .. " "
+    config.title_pos = "center"
+    session.buf = vim.api.nvim_create_buf(false, true)
+    session.win = vim.api.nvim_open_win(session.buf, true, config)
+    vim.bo[session.buf].bufhidden = "wipe"
+    -- Preserve Ctrl-q for quickfix inside this picker; the global terminal map exits insert mode.
+    vim.keymap.set("t", "<C-q>", "<C-q>", { buffer = session.buf })
+    vim.keymap.set("n", "q", M.close, { buffer = session.buf, desc = "Close search" })
+    local source = 'exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" "$NVIM_SEARCH_MODE" "$NVIM_SEARCH_ROOT" "" "$NVIM_SEARCH_IGNORED"'
+    local args = {
+      "/bin/sh", "-c", 'umask 077; exec "$NVIM_SEARCH_FZF" "$@" > "$NVIM_SEARCH_RESULT"', "nvim-search",
+      "--read0", "--print0", "--delimiter=\t", "--with-nth=4..", "--layout=reverse", "--border=none",
+      "--multi", "--expect=ctrl-v,ctrl-x,ctrl-t,ctrl-q", "--with-shell=/bin/sh -c",
+      "--prompt=" .. (mode == "files" and "Files> " or "Search> "),
+      "--header=" .. entries.display(root) .. "\nEnter:open  ^V:vsplit  ^X:split  ^T:tab  ^Q:quickfix\nTab:select  Alt-a:all  Alt-d:clear  ^/:preview  Esc:cancel",
+      '--preview=exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" preview {1} {2}',
+      "--preview-window=right,55%,border-left,<90(up,50%,border-bottom)",
+      "--bind=ctrl-/:toggle-preview,alt-a:select-all,alt-d:deselect-all",
+    }
+    if mode == "grep" then
+      args[#args + 1] = "--disabled"
+      -- fzf quotes {q}; all paths are passed through environment variables, never shell source.
+      args[#args + 1] = '--bind=change:reload(sleep 0.12; exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" grep "$NVIM_SEARCH_ROOT" {q} "$NVIM_SEARCH_IGNORED")'
+    else
+      args[#args + 1] = "--scheme=path"
+    end
+    session.group = vim.api.nvim_create_augroup("SelfSearch", { clear = true })
+    vim.api.nvim_create_autocmd("WinClosed", { group = session.group, callback = function(event)
+      local win = tonumber(event.match)
+      if win == session.win or win == session.origin then M.close() end
+    end })
+    vim.api.nvim_create_autocmd("BufWipeout", { group = session.group, buffer = session.buf, callback = M.close })
+    vim.api.nvim_create_autocmd("VimLeavePre", { group = session.group, callback = M.close })
+    vim.api.nvim_create_autocmd("VimResized", { group = session.group, callback = function()
+      local resized = dimensions()
+      if not resized then M.close(); return end
+      vim.api.nvim_win_set_config(session.win, resized)
+    end })
+    session.job = vim.fn.jobstart(args, { term = true, cwd = root,
+      env = {
+        NVIM_SEARCH_NVIM = vim.v.progpath, NVIM_SEARCH_WORKER = worker, NVIM_SEARCH_ROOT = root,
+        NVIM_SEARCH_MODE = mode, NVIM_SEARCH_IGNORED = opts.ignored and "1" or "0",
+        NVIM_SEARCH_FZF = fzf, NVIM_SEARCH_RG = rg, NVIM_SEARCH_BAT = vim.fn.exepath("bat"),
+        NVIM_SEARCH_RESULT = session.temp .. "/result", NVIM_LOG_FILE = session.temp .. "/worker.log",
+        FZF_DEFAULT_COMMAND = source, FZF_DEFAULT_OPTS = "", FZF_DEFAULT_OPTS_FILE = "", SHELL = "/bin/sh",
+      },
+      on_exit = function(_, code) vim.schedule(function() finish(session, code) end) end,
+    })
+    if session.job <= 0 then error("Could not start fzf") end
+    vim.cmd.startinsert()
+  end)
+  if not ok then cleanup(session); notify("Could not start search: " .. tostring(failure)) end
+end
+
+function M.files(opts) start("files", opts) end
+function M.grep(opts) start("grep", opts) end
+
+function M.setup()
+  for name, fn in pairs({ SearchFiles = M.files, SearchGrep = M.grep }) do
+    vim.api.nvim_create_user_command(name, function(command)
+      fn({ cwd = command.args, ignored = command.bang })
+    end, { nargs = "?", bang = true, complete = "dir", desc = "Search with preview (! includes ignored files)" })
+  end
+end
+
+return M
