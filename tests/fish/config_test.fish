@@ -10,15 +10,13 @@ if test -z "$test_home"
 end
 
 # Avoid fish's first-start background generation while this temporary home is removed.
-mkdir -p "$test_home/.config/fish/themes" \
+mkdir -p "$test_home/.config/fish" \
     "$test_home/.cache/fish/generated_completions"
-cp "$repo_root/.config/fish/themes/catppuccin-frappe.theme" \
-    "$test_home/.config/fish/themes/"
 
 # Without the old migration snippet, config.fish must still enable hybrid keys.
 # Setting fish_default_key_bindings instead of fish_key_bindings loses insert mode.
 set -l source_command \
-    "source "(string escape -- "$config_file")"; __fish_config_interactive; bind --preset --mode insert ctrl-a; abbr --show"
+    "source "(string escape -- "$config_file")"; __fish_config_interactive; bind --preset --mode insert ctrl-a; abbr --show; fish_config theme dump > "(string escape -- "$test_home/actual.theme")
 set -l output (env \
     HOME="$test_home" \
     XDG_CONFIG_HOME="$test_home/.config" \
@@ -29,6 +27,16 @@ set -l result $status
 set -l output_text (string join \n -- $output)
 set -l expected_brewfile "$test_home/dev/dotfiles/Brewfile"
 set -l failures 0
+
+# Compare with fish's built-in theme in an isolated home with no theme files.
+env \
+    HOME="$test_home" \
+    XDG_CONFIG_HOME="$test_home/.config" \
+    XDG_DATA_HOME="$test_home/.local/share" \
+    XDG_CACHE_HOME="$test_home/.cache" \
+    fish --no-config --command \
+    'fish_config theme choose catppuccin-frappe; or exit 1; fish_config theme dump' >"$test_home/expected.theme"
+set -l theme_result $status
 
 if test $result -ne 0
     printf 'not ok - loads fish config in an isolated interactive shell\n' >&2
@@ -48,6 +56,13 @@ if string match --quiet -- "*brew bundle dump*--file=*$expected_brewfile*" \
 else
     printf 'not ok - bb always targets the dotfiles Brewfile\n' >&2
     printf '  expected path: %s\n' "$expected_brewfile" >&2
+    set failures (math $failures + 1)
+end
+
+if test $theme_result -eq 0; and command cmp -s "$test_home/expected.theme" "$test_home/actual.theme"
+    printf 'ok - loads the built-in Catppuccin Frappé theme without local theme files\n'
+else
+    printf 'not ok - loads the built-in Catppuccin Frappé theme without local theme files\n' >&2
     set failures (math $failures + 1)
 end
 

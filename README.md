@@ -15,12 +15,12 @@ Personal configuration for macOS.
 
 - [Neovim](.config/nvim/README.md): search, previews, Explorer, and Git information.
 - [Shell prompt](.config/prompt/README.md): native fish/zsh prompts with a shared Go helper.
-- [fish themes](.config/fish/themes/README.md): Catppuccin themes maintained in this repository.
 
 ## Shells
 
 zsh uses standard completion and history, plus the installed fzf CLI's integration.
-fish uses built-in hybrid key bindings, with Atuin and zoxide enabled.
+fish uses the built-in Catppuccin Frappé theme and hybrid key bindings, with Atuin
+and zoxide enabled. This configuration requires fish 4.4 or later.
 Both shells use mise at `~/.local/bin/mise` and the terminal's ANSI palette.
 Open a new shell after changing prompt integrations.
 

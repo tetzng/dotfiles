@@ -141,7 +141,7 @@ abbr -a xf "exec fish -l"
 abbr -a za "zellij attach -c dev"
 abbr -a ze zellij
 
-# The theme files are maintained in dotfiles; no plugin manager is needed.
+# Use fish's built-in Catppuccin Frappé theme.
 fish_config theme choose catppuccin-frappe
 
 # mise-managed runtimes have the highest priority.
