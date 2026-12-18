@@ -242,6 +242,38 @@ test("trash blocks modified descendant buffers and preserves both disk and edits
   assert(read(dir .. "/folder/file") == "disk\n" and vim.bo[b].modified)
 end)
 
+test("failed trash removes only its own metadata when the item never moved", function(dir)
+  local src = dir .. "/source"
+  write(src, "original\n")
+  local move, entry = ops.move
+  ops.move = function(_, dst)
+    entry = vim.fs.dirname(dst)
+    write(entry .. "/unrelated", "keep\n")
+    return nil, "injected move failure"
+  end
+  local result, err = ops.trash(src)
+  ops.move = move
+  assert(not result and err:find("injected move failure", 1, true))
+  assert(read(src) == "original\n" and read(entry .. "/unrelated") == "keep\n")
+  assert(not uv.fs_lstat(entry .. "/record.json"))
+end)
+
+test("a failed rollback leaves its trash item recoverable", function(dir)
+  local src = dir .. "/source"
+  write(src, "recover\n")
+  local move, entry = ops.move
+  ops.move = function(from, dst)
+    entry = vim.fs.dirname(dst)
+    assert(uv.fs_rename(from, dst))
+    return nil, "injected rollback failure"
+  end
+  local result, err = ops.trash(src)
+  ops.move = move
+  assert(not result and err:find("injected rollback failure", 1, true))
+  assert(ops.restore(vim.fs.basename(entry)))
+  assert(read(src) == "recover\n" and not uv.fs_lstat(entry))
+end)
+
 test("trash and persistent restore recover directories without overwriting replacements", function(dir)
   local original = dir .. "/to delete 日本語"
   write(original .. "/nested/file", "recover me\n")

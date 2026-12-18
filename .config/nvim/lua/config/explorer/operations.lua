@@ -116,7 +116,7 @@ local function update_buffers(moves, revert)
   return true
 end
 
-local function cleanup(path)
+local function remove_copy_staging(path)
   local stat = uv.fs_lstat(path)
   if not stat then return end
   if stat.type == "directory" then
@@ -124,7 +124,7 @@ local function cleanup(path)
     while true do
       local name = uv.fs_scandir_next(handle)
       if not name then break end
-      cleanup(path .. "/" .. name)
+      remove_copy_staging(path .. "/" .. name)
     end
     check(uv.fs_rmdir(path))
   else check(uv.fs_unlink(path)) end
@@ -200,7 +200,7 @@ function M.copy(src, dst)
       end
       check(native.rename(payload, dst))
     end)
-    local cleaned, cleanup_err = pcall(cleanup, staging)
+    local cleaned, cleanup_err = pcall(remove_copy_staging, staging)
     if not ok then error(tostring(err) .. (cleaned and "" or " Partial copy retained at " .. staging .. ": " .. tostring(cleanup_err)), 0) end
     if not cleaned then vim.notify("Empty copy staging directory remains: " .. staging, vim.log.levels.WARN) end
     return dst
@@ -239,6 +239,13 @@ end
 
 local function trash_root()
   return vim.fn.stdpath("data") .. "/explorer-trash"
+end
+
+local function discard_empty_trash_record(dir)
+  local _, _, code = uv.fs_lstat(dir .. "/item")
+  if code ~= "ENOENT" then return end
+  uv.fs_unlink(dir .. "/record.json")
+  uv.fs_rmdir(dir)
 end
 
 local function write_record(path, record)
@@ -286,7 +293,7 @@ function M.trash(path)
       check(M.move(path, dir .. "/item"))
     end)
     if not success then
-      if not uv.fs_lstat(dir .. "/item") then pcall(cleanup, dir) end
+      discard_empty_trash_record(dir)
       error(err, 0)
     end
     for _, move in ipairs(moves) do
@@ -318,8 +325,7 @@ function M.restore(id)
   return attempt(function()
     local item = record(id)
     check(M.move(item.stored, item.original))
-    local dir = vim.fs.dirname(item.stored)
-    uv.fs_unlink(dir .. "/record.json"); uv.fs_rmdir(dir)
+    discard_empty_trash_record(vim.fs.dirname(item.stored))
     return item.original
   end)
 end
