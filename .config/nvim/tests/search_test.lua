@@ -344,8 +344,11 @@ end)
 
 test("search dependency health check is available", function()
   vim.cmd("checkhealth config")
-  local report = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
-  assert(report:find("Custom reader configuration", 1, true) and report:find("rg:", 1, true) and report:find("fzf:", 1, true))
+  local buf = vim.api.nvim_get_current_buf()
+  wait_for(function()
+    local report = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+    return report:find("Custom reader configuration", 1, true) and report:find("rg:", 1, true) and report:find("fzf:", 1, true)
+  end, "checkhealth did not report the search dependencies")
 end)
 
 if failures > 0 then fail(tostring(failures) .. " search tests failed") end

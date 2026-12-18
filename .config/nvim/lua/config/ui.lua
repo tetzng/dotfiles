@@ -16,10 +16,11 @@ local function apply(enable)
     if enable then vim.notify("UI2 is unavailable in this Neovim runtime", vim.log.levels.WARN) end
     return false
   end
-  local ok, err = pcall(available.enable, {
-    enable = enable,
-    msg = { targets = "cmd", cmd = { height = 0.5 }, dialog = { height = 0.5 } },
-  })
+  -- Preserve Enter to expand long output, which became opt-in in 0.13.
+  if enable and vim.fn.has("nvim-0.13") == 1 and vim.opt.messagesopt:get().pager == nil then
+    vim.opt.messagesopt:append({ pager = "<CR>" })
+  end
+  local ok, err = pcall(available.enable, { enable = enable })
   if not ok then
     -- Recover native command input if an experimental runtime fails to attach.
     pcall(available.enable, { enable = false })
