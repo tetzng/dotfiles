@@ -1,4 +1,3 @@
--- Keep the bundled UI's command, search, dialog and message history behavior.
 local M = {}
 local enabled = false
 local available
@@ -22,7 +21,6 @@ local function apply(enable)
   end
   local ok, err = pcall(available.enable, { enable = enable })
   if not ok then
-    -- Recover native command input if an experimental runtime fails to attach.
     pcall(available.enable, { enable = false })
     enabled = false
     last_error = tostring(err)

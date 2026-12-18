@@ -258,8 +258,6 @@ test("all matching entries can be selected into quickfix", function()
     if entry.path and entry.path:sub(-4) == ".txt" then expected[#expected + 1] = entry.path end
   end
   local picker = open("files", ".txt")
-  -- One visible filename can arrive while rg is still streaming the rest.
-  -- Wait for every fixture candidate before selecting, then for fzf's selection.
   local counts = ("%d/%d"):format(#expected, #candidates)
   wait_for(function() return shown(picker, counts .. " (0)") end, "complete file matches missing")
   vim.api.nvim_chan_send(picker.job, "\27a")

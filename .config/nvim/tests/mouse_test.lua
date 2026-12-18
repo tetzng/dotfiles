@@ -1,4 +1,3 @@
--- Exercise actual attached UI input; no Explorer handlers or vim.ui prompts are replaced.
 local base = assert(vim.uv.fs_realpath(vim.env.NVIM_CONFIG_TEST_DIR))
 local root = base .. "/mouse reader fixtures"
 local function write(path, text)

@@ -1,4 +1,3 @@
--- Preserve the editor state of a physically moved file, including :write safety.
 local M = {}
 local api, uv = vim.api, vim.uv
 local baselines, approvals, write_attempts, initialized = {}, {}, {}, false
@@ -51,8 +50,6 @@ local function has_custom_writer(buf, path)
   return false
 end
 
--- Called before filesystem mutation. A real read/save is the only operation
--- that advances this baseline; a warning or failed retry never acknowledges it.
 function M.preflight(buf)
   approvals[buf] = nil
   if not api.nvim_buf_is_valid(buf) then return nil, "Buffer no longer exists." end
@@ -112,7 +109,6 @@ function M.rename(buf, path)
   if not success and api.nvim_buf_is_valid(buf) then pcall(api.nvim_buf_set_name, buf, old) end
   vim.o.eventignore = previous_ignore
   if not success then return nil, tostring(err) end
-  -- Keep approval for an immediate transaction rollback of the same inode.
   approved.path = path
   if baselines[buf] then baselines[buf].path = path end
   return true

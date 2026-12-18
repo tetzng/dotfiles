@@ -7,13 +7,11 @@ vim.g.loaded_node_provider = 0
 vim.g.loaded_perl_provider = 0
 vim.g.markdown_recommended_style = 0
 
--- Keep bundled packages (netrw, matchit), but do not discover external ones.
 vim.opt.packpath = { vim.env.VIMRUNTIME }
 local site = vim.fn.stdpath("data") .. "/site"
 vim.opt.runtimepath:remove(site)
 vim.opt.runtimepath:remove(site .. "/after")
 
--- Opening a file must not load project configuration or write other buffers.
 vim.opt.exrc = false
 vim.opt.modeline = false
 vim.opt.modelineexpr = false
@@ -43,7 +41,6 @@ vim.opt.splitbelow = true
 vim.opt.splitright = true
 vim.opt.splitkeep = "screen"
 
--- Keep ordinary editing and recovery available, including Git commit messages.
 vim.opt.expandtab = true
 vim.opt.shiftwidth = 2
 vim.opt.tabstop = 4

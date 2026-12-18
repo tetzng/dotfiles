@@ -128,7 +128,6 @@ decorate = function(view)
     vim.bo[view.buf].modifiable = false
     view.rows[1].label = label
   end
-  -- Status-only updates must not rebuild lines or reset any window's cursor/scroll.
   api.nvim_buf_clear_namespace(view.buf, namespace, 0, -1)
   for i, row in ipairs(view.rows) do
     local status = row.path and git.status(view.git, row.path)
@@ -156,7 +155,6 @@ end
 render = function(view)
   local shown, selections = windows(view), {}
   if #shown == 0 then return end
-  -- Native splits may share this buffer; preserve each window's own selection.
   for _, win in ipairs(shown) do
     local entry = view.rows[api.nvim_win_get_cursor(win)[1]]
     selections[win] = view.pending[win] or (entry and (entry.path or entry.parent)) or view.root
@@ -262,8 +260,6 @@ local function parent(view)
   end
 end
 
--- Resolve alternate directory spellings before the source disappears. Do not
--- follow a copied link's final component: the clipboard still owns that link.
 local function aliases_before_change(src, dst)
   local stat = vim.uv.fs_lstat(src)
   if not stat or stat.type == "link" then return end
@@ -300,7 +296,6 @@ local function remap(path, src, dst, aliases)
   return aliases and aliases[path] or path
 end
 
--- Keep every visible tree and its selection in sync, including other tabs.
 local function changed(src, dst, origin, aliases)
   local path_aliases, root_aliases = aliases and aliases.paths, aliases and aliases.roots
   if clipboard and src and (tree.contains(src, clipboard.path) or (path_aliases and path_aliases[clipboard.path])) then
@@ -347,7 +342,6 @@ local function selected_directory(view)
 end
 
 local function resolve(parent_path, value)
-  -- Do not expand environment variables or shell syntax in filenames.
   return vim.fs.normalize(value:sub(1, 1) == "/" and value or (parent_path .. "/" .. value), { expand_env = false })
 end
 

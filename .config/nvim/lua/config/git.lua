@@ -1,4 +1,3 @@
--- Read-only index-to-buffer Git inspection. Git is never run by the statusline.
 local M = {}
 local ns = vim.api.nvim_create_namespace("reader_git")
 local states, enabled, initialized = {}, true, false
@@ -27,7 +26,6 @@ local function reason(buf, s, message, branch)
   publish(buf, s, { branch = branch, added = 0, changed = 0, removed = 0, reason = message })
 end
 
--- Capture stdout incrementally so even a pathological index blob stays bounded.
 local function run(s, generation, cwd, args, callback)
   local argv = { "git", "--no-optional-locks", "--literal-pathspecs", "-C", cwd }
   vim.list_extend(argv, args)
@@ -74,8 +72,6 @@ end
 
 local function paint(buf, s, baseline, text, branch)
   if not valid(buf) then return end
-  -- Git stores bytes; Neovim's line API supplies decoded UTF-8 with the read
-  -- BOM removed. Convert without lossy replacement before comparing lines.
   if not vim.bo[buf].binary then
     local encoding = vim.bo[buf].fileencoding
     local utf8 = encoding == "" or encoding == "utf-8"
@@ -144,7 +140,6 @@ local function refresh(buf)
   if vim.bo[buf].buftype ~= "" or name == "" then reason(buf, s, "Not a file"); return end
   local text = line_text(buf)
   if not text then reason(buf, s, "Buffer too large"); return end
-  -- Canonicalize the directory only: a tracked symlink itself is not its target.
   local directory = vim.uv.fs_realpath(vim.fs.dirname(name))
   if not directory then reason(buf, s, "Directory unavailable"); return end
   local path = directory .. "/" .. vim.fs.basename(name)
@@ -186,7 +181,6 @@ local function queue(buf)
   local s = states[buf]
   if not s or not valid(buf) then return end
   cancel(s)
-  -- Hide old line positions as soon as the underlying buffer changes.
   publish(buf, s, { added = 0, changed = 0, removed = 0, reason = enabled and "Updating" or "Disabled" })
   if not enabled then return end
   local timer = vim.uv.new_timer(); s.timer = timer

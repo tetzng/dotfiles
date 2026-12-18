@@ -1,4 +1,3 @@
--- All labels are data. Only this module supplies statusline formatting codes.
 local M = {}
 local paths = require("config.paths")
 local initialized, enabled = false, false
@@ -79,7 +78,6 @@ function M.render()
   local right = (filetype ~= "" and filetype .. "  " or "") .. position
   local prefix = mode ~= "" and " " .. mode .. " " or ""
   local extra = git ~= "" and "  " .. git or ""
-  -- Drop supplementary information before shortening the filename.
   local fixed = width(prefix .. flags .. extra .. right) + 4
   if fixed + math.min(width(name), 16) > available then
     extra, filetype = "", ""
@@ -115,8 +113,6 @@ end
 local function apply(value)
   enabled = value
   if value then
-    -- The reader is the default for editor windows. Explorer and other special
-    -- windows own their local labels, even when the toggle runs from there.
     vim.o.laststatus, vim.o.showmode, vim.go.statusline = 2, false, expression
   else
     if vim.go.statusline == expression then vim.go.statusline = original.statusline end

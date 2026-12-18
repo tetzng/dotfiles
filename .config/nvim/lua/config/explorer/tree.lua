@@ -17,7 +17,6 @@ function M.is_cycle(root, path)
   return false
 end
 
--- Read one expanded directory asynchronously; never scan a whole subtree.
 function M.read(path, callback)
   local request, start_error = uv.fs_scandir(path, function(err, handle)
     local entries, limited = {}, false

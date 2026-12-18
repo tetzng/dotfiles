@@ -1,4 +1,3 @@
--- The filename is an opaque field; the human-readable label is never parsed.
 local M = { display = require("config.paths").display }
 
 function M.encode(path, line, col, label)

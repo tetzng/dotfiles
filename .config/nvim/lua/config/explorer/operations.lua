@@ -39,9 +39,6 @@ local function source(path)
   return check(uv.fs_lstat(path), "Source does not exist.")
 end
 
--- Resolve the nearest existing ancestor, retaining nonexistent suffix bytes.
--- The original-case path is used for remapping unsaved/new descendants; only
--- collision comparisons apply the platform's conservative Unicode/case fold.
 local function buffer_path(path)
   local parent, suffix = path, ""
   while parent ~= "/" and not uv.fs_lstat(parent) do
@@ -52,7 +49,6 @@ local function buffer_path(path)
   return (physical == "/" and "" or physical) .. suffix
 end
 
--- Collect aliases before moving anything; after a rename realpath(old) is gone.
 local function buffer_moves(src, dst, stat)
   local physical = stat.type ~= "link" and uv.fs_realpath(src) or nil
   local physical_dst = destination(dst)
@@ -75,8 +71,6 @@ local function buffer_moves(src, dst, stat)
   return moves
 end
 
--- Resolve the nearest existing ancestor so even unsaved descendants under a
--- nonexistent directory retain the identity of a symlinked parent.
 local function buffer_path_key(path)
   return check(native.path_key(buffer_path(path)))
 end
@@ -85,8 +79,6 @@ local function check_buffers(dst, moves)
   local moving = {}
   for _, move in ipairs(moves or {}) do moving[move.buf] = true end
   local physical = destination(dst)
-  -- destination() has resolved the parent. Preserve the final component so a
-  -- case-only symlink rename compares the link's identity, not its target.
   local destination_key = check(native.path_key(physical))
   for _, buf in ipairs(api.nvim_list_bufs()) do
     if not moving[buf] and api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" then
@@ -125,7 +117,6 @@ local function update_buffers(moves, revert)
   return true
 end
 
--- This is used only on private staging directories created by this operation.
 local function cleanup(path)
   local stat = uv.fs_lstat(path)
   if not stat then return end
@@ -203,7 +194,6 @@ function M.copy(src, dst)
         else check(uv.fs_copyfile(item.path, target, { excl = true })) end
         check(unchanged(item), "Source changed during copy.")
       end
-      -- Directory access stays private until all children exist.
       for i = #entries, 1, -1 do
         local item = entries[i]
         check(unchanged(item), "Source changed during copy.")
@@ -297,7 +287,6 @@ function M.trash(path)
       check(M.move(path, dir .. "/item"))
     end)
     if not success then
-      -- A failed buffer rollback may leave the item here: retain its recovery record.
       if not uv.fs_lstat(dir .. "/item") then pcall(cleanup, dir) end
       error(err, 0)
     end

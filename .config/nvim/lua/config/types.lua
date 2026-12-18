@@ -1,5 +1,4 @@
 ---@meta
--- Documentation for LuaLS and readers; this file is not executed at startup.
 
 ---@class ReaderExplorerGitOptions
 ---@field enabled? boolean

@@ -1,13 +1,12 @@
 #!/bin/sh
 set -eu
 
-config_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+config_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 case "${1:-all}" in
   all) suites="startup settings search explorer explorer_decor explorer_ignored buffers operations actions git blame markdown ui mouse integration" ;;
   startup|settings|search|explorer|explorer_decor|explorer_ignored|buffers|operations|actions|git|blame|markdown|ui|mouse|integration) suites="$1" ;;
   *) printf 'Usage: %s [all|startup|settings|search|explorer|explorer_decor|explorer_ignored|buffers|operations|actions|git|blame|markdown|ui|mouse|integration]\n' "$0" >&2; exit 2 ;;
 esac
-# Resolve mise/asdf shims before isolating XDG paths and their trust databases.
 nvim_bin=$(NVIM_LOG_FILE=/dev/null nvim --headless -u NONE -n -i NONE -c 'lua io.write(vim.v.progpath)' -c qa)
 test_dir=$(mktemp -d "${TMPDIR:-/tmp}/nvim-config-test.XXXXXX")
 mkdir -p "$test_dir/config space/nvim" "$test_dir/data" "$test_dir/state" \

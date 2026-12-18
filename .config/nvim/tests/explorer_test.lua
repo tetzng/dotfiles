@@ -225,7 +225,6 @@ test("search from the sidebar uses its root", function()
   local search = require("config.search")
   local previous = search.files
   search.files = function(opts) received = { cwd = opts.cwd, win = vim.api.nvim_get_current_win() } end
-  -- Only the process-launching boundary is replaced: assert the requested scope.
   key("<C-p>")
   search.files = previous
   assert(received and received.cwd == root and received.win == origin)

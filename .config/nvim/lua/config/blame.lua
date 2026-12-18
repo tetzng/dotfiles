@@ -1,4 +1,3 @@
--- Read-only current-line attribution. Pending work belongs to one window/cursor.
 local M = {}
 local paths = require("config.paths")
 local ns = vim.api.nvim_create_namespace("reader_git_blame")
@@ -82,8 +81,6 @@ local function unavailable(captured)
   if vim.bo[captured.buf].fileformat == "mac" then return "Unsupported file format" end
 end
 
--- Snapshot the visible UTF-8 buffer, including BOM and CRLF. Reading the worktree
--- instead could attribute stale visible lines against externally changed bytes.
 local function contents(buf)
   local count = vim.api.nvim_buf_line_count(buf)
   if count > MAX_LINES or vim.api.nvim_buf_get_offset(buf, count) > MAX_BYTES then
@@ -104,7 +101,6 @@ local function contents(buf)
   return text
 end
 
--- Both subprocess time and accumulated output have fixed upper bounds.
 local function run(token, captured, cwd, args, input, callback, output_limit, large_reason)
   local argv = { "git", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", cwd }
   vim.list_extend(argv, args)
@@ -205,8 +201,6 @@ local function head_line(blob, text, captured)
   end
   if before[mapped] ~= after[row] then return nil, "Line mapping unavailable" end
   if #hunks > 0 then
-    -- Different occurrences of the same text may have different authors. Avoid
-    -- guessing which occurrence survived an insertion/deletion elsewhere.
     for _, list in ipairs({ before, after }) do
       local matches = 0
       for _, line in ipairs(list) do if line == after[row] then matches = matches + 1 end end
@@ -255,7 +249,6 @@ local function refresh(token, captured)
   if vim.fn.executable("git") ~= 1 then suppress("Git unavailable"); return end
   local text, why = contents(captured.buf)
   if not text then suppress(why); return end
-  -- Resolve the directory only: a symlink is not interchangeable with its target.
   local directory = vim.uv.fs_realpath(vim.fs.dirname(captured.name))
   if not directory then suppress("Directory unavailable"); return end
   local path = directory .. "/" .. vim.fs.basename(captured.name)
@@ -371,8 +364,6 @@ function M.setup(opts)
     initialized = false; cancel(); suppress("Stopped")
     for _, running in ipairs(vim.tbl_keys(jobs)) do
       stop_job(running)
-      -- Exit is the final lifecycle boundary; reap owned processes while TERM
-      -- can still clean up, then vim.system's wait bound enforces termination.
       if running.process then pcall(running.process.wait, running.process, 250) end
     end
     vim.api.nvim_set_decoration_provider(ns, {})

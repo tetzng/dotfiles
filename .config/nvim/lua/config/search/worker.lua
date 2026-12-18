@@ -1,4 +1,3 @@
--- Invoked with `nvim -l`: no init.lua, plugins, project config or ShaDa is loaded.
 local directory = vim.fs.dirname(arg[0])
 package.loaded["config.paths"] = dofile(directory .. "/../paths.lua")
 local entries = dofile(directory .. "/entries.lua")

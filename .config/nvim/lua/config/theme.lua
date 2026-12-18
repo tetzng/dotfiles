@@ -1,4 +1,3 @@
--- A shared palette for our own decorations. The bundled colorscheme remains in charge of syntax.
 local M = {}
 local overrides = { dark = {}, light = {} }
 local palettes = {

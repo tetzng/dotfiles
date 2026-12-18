@@ -1,12 +1,9 @@
--- Register lightweight entry points; feature modules load on first use.
 local M = {}
 local initialized = false
 
 local function command(name, module, opts)
   vim.api.nvim_create_user_command(name, function(event)
     require("config." .. module).setup()
-    -- setup replaces this entry point with the real command. Pass its single
-    -- optional argument as data, preserving spaces, bang and command modifiers.
     vim.api.nvim_cmd({ cmd = name, args = event.args == "" and {} or { event.args },
       bang = event.bang, mods = event.smods }, {})
   end, opts)

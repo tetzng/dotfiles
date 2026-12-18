@@ -1,7 +1,6 @@
 local backend = require("config.explorer.git")
 local passed, failures = 0, 0
 local base = assert(vim.uv.fs_realpath(vim.env.NVIM_CONFIG_TEST_DIR)) .. "/explorer-ignored"
--- Fixture repositories must not inherit signing, hooks, or global exclusions.
 vim.env.GIT_CONFIG_GLOBAL, vim.env.GIT_CONFIG_NOSYSTEM = "/dev/null", "1"
 local function write(path, text)
   vim.fn.mkdir(vim.fs.dirname(path), "p")

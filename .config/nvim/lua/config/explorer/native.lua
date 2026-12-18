@@ -6,17 +6,13 @@ local rename
 local path_key = function(path) return path end
 if ok and ffi.os == "OSX" then
   ffi.cdef("int renamex_np(const char *, const char *, unsigned int); char *strerror(int);")
-  rename = function(src, dst) return ffi.C.renamex_np(src, dst, 4) end -- RENAME_EXCL
+  rename = function(src, dst) return ffi.C.renamex_np(src, dst, 4) end
 elseif ok and ffi.os == "Linux" then
   ffi.cdef("int renameat2(int, const char *, int, const char *, unsigned int); char *strerror(int);")
   local present, symbol = pcall(function() return ffi.C.renameat2 end)
   if present then rename = function(src, dst) return symbol(-100, src, -100, dst, 1) end end
 end
 
--- A conservative macOS collision policy, including case-sensitive volumes:
--- canonical Unicode decomposition plus locale-independent Unicode case fold.
--- It can reject distinct spellings on those volumes, but never guesses an
--- identity when CoreFoundation cannot represent the path. No probe writes.
 if vim.uv.os_uname().sysname == "Darwin" then
   local available, cf = pcall(function()
     assert(ok, "LuaJIT FFI is unavailable")
@@ -45,7 +41,6 @@ if vim.uv.os_uname().sysname == "Darwin" then
     if #path > 65536 then return nil, "Path is too large for safe comparison." end
     local string_ref, mutable
     local success, value = pcall(function()
-      -- SDK CFString.h: kCFStringEncodingUTF8, FormD, CaseInsensitive.
       string_ref = library.CFStringCreateWithCString(nil, path, 0x08000100)
       assert(string_ref ~= nil, "Path is not valid UTF-8.")
       mutable = library.CFStringCreateMutableCopy(nil, 0, string_ref)

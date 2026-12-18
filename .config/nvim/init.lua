@@ -1,4 +1,3 @@
--- Load only our own modules. The legacy snapshot is never loaded here.
 require("config.options")
 local settings = require("config.preferences").load()
 require("config.theme").setup(settings.colors)

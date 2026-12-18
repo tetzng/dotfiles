@@ -1,4 +1,3 @@
--- Validate user-facing options once, before a module changes editor state.
 local M = {}
 local last_error, initial
 local boolean = { kind = "boolean" }
@@ -84,8 +83,6 @@ function M.load()
   return vim.deepcopy(initial)
 end
 
--- Deferred modules use the same validated startup values, including fallback.
--- Return a copy so a module's runtime toggles cannot change another consumer.
 ---@param section string
 ---@return table
 function M.initial(section)

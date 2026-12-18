@@ -1,4 +1,3 @@
--- Real Git history, isolated files and an attached UI exercise current-line blame.
 local passed, failures = 0, 0
 local base = assert(vim.uv.fs_realpath(vim.env.NVIM_CONFIG_TEST_DIR)) .. "/blame"
 local root = base .. "/repo '$HOME 日本語"
@@ -81,8 +80,6 @@ local function repository(directory, name, bytes)
   git(directory, "commit", "-m", "Initial reader fixture")
 end
 
--- Delay real Git, retaining TERM cleanup for the wrapper and its owned sleep.
--- This exercises subprocess cancellation and timeout without fabricated output.
 local slow_counter = 0
 local function slow_git(delay, fn)
   slow_counter = slow_counter + 1
@@ -281,7 +278,6 @@ for _, kind in ipairs({ "clean", "process" }) do
       assert(vim.uv.fs_chmod(script, 493))
       git(directory, "config", "filter.reader." .. kind, shell_quote(script))
       git(directory, "config", "filter.reader.required", "true")
-      -- A wildcard also covers the tab and newline in this literal filename.
       write(directory .. "/.gitattributes", "*.txt filter=reader\n")
       local index, config = read(directory .. "/.git/index"), read(directory .. "/.git/config")
       local buf = edit(directory .. "/" .. filename, 2)

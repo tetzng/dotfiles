@@ -1,6 +1,3 @@
--- Edit initial preferences here, then restart Neovim.
--- Omitted fields use defaults. Commands only change the current session.
--- See README.md for scopes, ranges and color names.
 ---@type ReaderSettings
 return {
   explorer = {
@@ -15,7 +12,7 @@ return {
   ui = { enabled = true },
   statusline = { enabled = true },
   colors = {
-    dark = {}, -- Example: blue = "#89b4fa", overlay1 = "#7f849c"
+    dark = {},
     light = {},
   },
 }

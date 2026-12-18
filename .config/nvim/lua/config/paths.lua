@@ -1,4 +1,3 @@
--- Paths from the filesystem are literal data, not shell or Ex expressions.
 local M = {}
 
 function M.display(text)

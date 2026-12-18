@@ -1,4 +1,3 @@
--- Saved Git status for the tree. Never stage files or refresh the index on disk.
 local M = {}
 local MAX_BYTES, MAX_RECORDS, MAX_PATHS = 2 * 1024 * 1024, 10000, 20000
 
@@ -99,7 +98,6 @@ local function parse(output, repo)
     if xy:find("[RC]") then
       local original = token()
       if not original then return end
-      -- A copy does not change the source; a rename affects its parent folder.
       if xy:find("R", 1, true) and not add(original, status, true) then return end
     end
   end
@@ -144,11 +142,8 @@ function M.status(state, path)
   if not state or not state.physical_root or not state.entries then return end
   local prefix = state.root == "/" and "/" or state.root .. "/"
   if path ~= state.root and path:sub(1, #prefix) ~= prefix then return end
-  -- Resolve the root alias once. Descendant symlinks retain their Git identity.
   local actual = state.physical_root .. path:sub(#state.root + 1)
   if state.entries[actual] then return state.entries[actual] end
-  -- A directory marker applies to newly opened children without another Git
-  -- scan. Symlink leaves have no trailing slash and never become prefixes.
   local parent = vim.fs.dirname(actual)
   local depth = 0
   while parent and state.repo and #parent >= #state.repo and depth < 128 do

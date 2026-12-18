@@ -1,5 +1,4 @@
 local M = {}
--- Small local glyph map. No devicons plugin, downloads or runtime scanning.
 local icons = {
   lua = { "", "Blue" }, py = { "", "Yellow" }, rb = { "", "Red" },
   go = { "", "Teal" }, rs = { "", "Peach" }, js = { "", "Yellow" },

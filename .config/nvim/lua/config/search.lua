@@ -62,8 +62,6 @@ local function open_result(action, choices, root)
   local entry = choices[1]
   if vim.fn.filereadable(entry.path) == 0 then notify("File not found: " .. entries.display(entry.path)); return end
   local ok, err = pcall(function()
-    -- Ex commands remove newlines from filenames even with structured arguments.
-    -- Buffer APIs preserve the exact filename returned by rg.
     local buf = vim.fn.bufadd(entry.path)
     vim.fn.bufload(buf)
     vim.bo[buf].buflisted = true
@@ -112,7 +110,7 @@ local function start(mode, opts)
   if vim.fn.isdirectory(root) == 0 then notify("Search directory not found: " .. entries.display(root)); return end
   M.close()
   local session = { temp = vim.fn.tempname(), root = root, origin = vim.api.nvim_get_current_win() }
-  local created, err = vim.uv.fs_mkdir(session.temp, 448) -- 0700
+  local created, err = vim.uv.fs_mkdir(session.temp, 448)
   if not created then notify("Could not create a temporary search directory: " .. tostring(err)); return end
   active = session
   local ok, failure = pcall(function()
@@ -121,7 +119,6 @@ local function start(mode, opts)
     session.buf = vim.api.nvim_create_buf(false, true)
     session.win = vim.api.nvim_open_win(session.buf, true, config)
     vim.bo[session.buf].bufhidden = "wipe"
-    -- Preserve Ctrl-q for quickfix inside this picker; the global terminal map exits insert mode.
     vim.keymap.set("t", "<C-q>", "<C-q>", { buffer = session.buf })
     vim.keymap.set("n", "q", M.close, { buffer = session.buf, desc = "Close search" })
     local source = 'exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" "$NVIM_SEARCH_MODE" "$NVIM_SEARCH_ROOT" "" "$NVIM_SEARCH_IGNORED"'

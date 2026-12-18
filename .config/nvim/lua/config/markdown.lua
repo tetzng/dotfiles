@@ -27,7 +27,6 @@ local function clear_window(win, restore)
   if not state then return end
   if api.nvim_buf_is_valid(state.buf) then api.nvim_buf_clear_namespace(state.buf, state.ns, 0, -1) end
   if restore and api.nvim_win_is_valid(win) then
-    -- Do not undo option changes made by the user while rendering was active.
     if vim.wo[win].conceallevel == 2 then vim.wo[win].conceallevel = state.original.conceallevel end
     if vim.wo[win].concealcursor == "" then vim.wo[win].concealcursor = state.original.concealcursor end
   end
@@ -63,7 +62,6 @@ local function render(win, buf, state)
   if window and window.buf ~= buf then clear_window(win, true); window = nil end
   if not window then
     local original = { conceallevel = vim.wo[win].conceallevel, concealcursor = vim.wo[win].concealcursor }
-    -- A split inherits the renderer's options. Inherit its saved originals too.
     for _, existing in pairs(windows) do
       if existing.buf == buf and original.conceallevel == 2 and original.concealcursor == "" then
         original = vim.deepcopy(existing.original)
@@ -72,7 +70,6 @@ local function render(win, buf, state)
     end
     window = { buf = buf, original = original, ns = api.nvim_create_namespace("reader-markdown:" .. win) }
     windows[win] = window
-    -- Neovim 0.12's window-scoped namespaces keep each split's cursor row raw.
     api.nvim__ns_set(window.ns, { wins = { win } })
     vim.wo[win].conceallevel = 2
     vim.wo[win].concealcursor = ""
@@ -115,7 +112,6 @@ local function build(buf, parser)
   end
   local function span(node, group, conceal)
     local row, col, last, finish = node:range()
-    -- Split multiline ranges so the cursor row can remain completely raw.
     for line = row, last do
       local start = line == row and col or 0
       local ending = line == last and finish or #api.nvim_buf_get_lines(buf, line, line + 1, false)[1]
@@ -138,7 +134,6 @@ local function build(buf, parser)
   parser:for_each_tree(function(tree, language)
     if trees[language:lang()] then table.insert(trees[language:lang()], tree) end
   end)
-  -- Block captures establish table ranges before injected inline trees are read.
   for _, language in ipairs({ "markdown", "markdown_inline" }) do
     local query = vim.treesitter.query.get(language, "highlights")
     for _, tree in ipairs(trees[language]) do
@@ -182,7 +177,6 @@ local function build(buf, parser)
         elseif capture == "markup.link.label" or capture == "markup.link.url" then
           span(node, "ReaderMarkdownLink")
         elseif capture == "markup.link" and metadata.conceal == "" then
-          -- Keep table cells literal so display-width alignment stays predictable.
           local row = node:range()
           if not table_rows[row] then span(node, "ReaderMarkdownLink", "") end
         end
@@ -210,8 +204,6 @@ local function build(buf, parser)
           local row, col, _, finish = cell.node:range()
           local _, row_start, _, row_end = row_node:range()
           local first, last = row_start, row_end
-          -- Cell/pipe positions are ordered. Never rescan every pipe for each
-          -- cell: an otherwise small but wide table would become quadratic.
           while pipes[pipe_index] do
             local pipe = pipes[pipe_index]
             local _, pipe_col, _, pipe_end = pipe:range()
