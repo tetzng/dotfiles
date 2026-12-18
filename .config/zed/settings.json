@@ -7,6 +7,7 @@
 // custom settings, run the `open default settings` command
 // from the command palette or from `Zed` application menu.
 {
+  "diff_view_style": "unified",
   "proxy": "",
   "project_panel": {
     "dock": "left"
@@ -23,6 +24,7 @@
     "model_parameters": []
   },
   "git_panel": {
+    "tree_view": true,
     "dock": "left"
   },
   "buffer_font_family": "UDEV Gothic 35NFLG",
