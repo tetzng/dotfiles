@@ -2,7 +2,7 @@
 
 [user]
 name = "Teppei Taguchi"
-email = "tetzng.tt@gmail.com"
+email = "52838441+tetzng@users.noreply.github.com"
 
 [ui]
 editor = "nvim"
@@ -10,6 +10,7 @@ editor = "nvim"
 [signing]
 behavior = "own"
 backend = "gpg"
+key = "449B793666ABFB10C5E3B757E1682121ED271AAE"
 
 [aliases]
 tug = ["bookmark", "move", "--from", "heads(::@- & bookmarks())", "--to", "@-"]

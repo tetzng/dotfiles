@@ -1,7 +1,7 @@
 [user]
 	name = Teppei Taguchi
-	email = tetzng.tt@gmail.com
-	signingkey = tetzng.tt@gmail.com
+	email = 52838441+tetzng@users.noreply.github.com
+	signingkey = 449B793666ABFB10C5E3B757E1682121ED271AAE
 
 [filter "lfs"]
 	clean = git-lfs clean -- %f
