@@ -6,12 +6,6 @@ tap "modem-dev/tap"
 tap "oven-sh/bun"
 tap "sqldef/sqldef"
 tap "terraform-linters/tap"
-# Run your GitHub Actions locally
-brew "act"
-# Zstandard is a real-time compression algorithm
-brew "zstd"
-# Automate deployment, configuration, and upgrading
-brew "ansible"
 # Improved shell history for zsh, bash, fish and nushell
 brew "atuin"
 # Automatic configure script builder
@@ -22,18 +16,16 @@ brew "autoconf-archive"
 brew "automake"
 # Securely store and access AWS credentials in development environments
 brew "aws-vault"
+# Zstandard is a real-time compression algorithm
+brew "zstd"
 # Official Amazon AWS command-line interface
 brew "awscli"
 # Clone of cat(1) with syntax highlighting and Git integration
 brew "bat"
 # Yet another cross-platform graphical process/system monitor
 brew "bottom"
-# New way to see and navigate directory trees
-brew "broot"
 # Resource monitor. C++ version and continuation of bashtop and bpytop
 brew "btop"
-# Binary installation for rust projects
-brew "cargo-binstall"
 # Object-file caching compiler wrapper
 brew "ccache"
 # Cross-platform make
@@ -44,8 +36,6 @@ brew "colima"
 brew "coreutils"
 # Get a file from an HTTP, HTTPS or FTP server
 brew "curl"
-# Secure runtime for JavaScript and TypeScript
-brew "deno"
 # Syntax-highlighting pager for git and diff output
 brew "git-delta"
 # Git diff pager based on delta but with a file tree
@@ -80,6 +70,8 @@ brew "fzf"
 brew "gh"
 # Distributed revision control system
 brew "git"
+# Git extension for versioning large files
+brew "git-lfs"
 # Prevents you from committing sensitive information to a git repo
 brew "git-secrets"
 # GNU Privacy Guard (OpenPGP)
@@ -94,8 +86,6 @@ brew "hadolint"
 brew "helix"
 # Agent multiplexer that lives in your terminal
 brew "herdr"
-# CLI for Heroku
-brew "heroku"
 # Git-compatible distributed version control system
 brew "jj"
 # TUI for interacting with the Jujutsu version control system
@@ -110,30 +100,28 @@ brew "lazygit"
 brew "libpq"
 # Next-gen compiler infrastructure
 brew "llvm"
-# Clone of ls with colorful output, file type icons, and more
-brew "lsd"
 # Package manager for the Lua programming language
 brew "luarocks"
-# Open source relational database management system
-brew "mysql"
+# Deep clean and optimize your Mac
+brew "mole"
 # Netwide Assembler (NASM) is an 80x86 assembler
 brew "nasm"
 # Small build system for use with gyp or CMake
 brew "ninja"
-# Tiny, lightning fast, feature-packed file manager
-brew "nnn"
+# Modern shell for the GitHub era
+brew "nushell"
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
 # AI coding agent, built for the terminal
 brew "opencode"
 # Drop-in replacement for Terraform. Infrastructure as Code Tool
 brew "opentofu"
+# Vulnerability scanner which uses the OSV database
+brew "osv-scanner"
 # Package compiler and linker metadata toolkit
 brew "pkgconf"
 # Paste PNG into files
 brew "pngpaste"
-# Python package management tool
-brew "poetry"
 # Modern replacement for ps written in Rust
 brew "procs"
 # Generic machine emulator and virtualizer
@@ -162,16 +150,12 @@ brew "tree-sitter-cli"
 brew "vim"
 # Internet file retriever
 brew "wget"
-# JavaScript package manager
-brew "yarn"
 # Blazing fast terminal file manager written in Rust, based on async I/O
 brew "yazi"
 # Process YAML, JSON, XML, CSV and properties documents from the CLI
 brew "yq"
 # Pluggable terminal workspace, with terminal multiplexer as the base feature
 brew "zellij"
-# Find security issues in GitHub Actions setups
-brew "zizmor"
 # Shell extension to navigate your filesystem faster
 brew "zoxide"
 # UNIX shell (command interpreter)
@@ -194,6 +178,8 @@ cask "android-studio"
 cask "arc"
 # The Art of Reading Markdown.
 cask "arto-app/tap/arto", trusted: true
+# Universal chat app powered by Matrix
+cask "beeper"
 # Web browser focusing on privacy
 cask "brave-browser"
 # OpenAI's official ChatGPT desktop app
@@ -212,17 +198,18 @@ cask "ente-auth"
 cask "figma"
 # Web browser
 cask "firefox"
-cask "font-cica"
+# Fira Code patched with Nerd Fonts developer icons
 cask "font-fira-code-nerd-font"
+# Five monospaced coding families with matching character widths
 cask "font-monaspace"
+# Japanese JetBrains Mono variant with Nerd Fonts icons
 cask "font-udev-gothic-nf"
-cask "font-victor-mono-nerd-font"
-# Virtual video-calling space
-cask "gather"
 # Set of tools to manage resources and applications hosted on Google Cloud
 cask "gcloud-cli"
 # Terminal emulator that uses platform-native UI and GPU acceleration
 cask "ghostty"
+# Desktop client for GitHub repositories
+cask "github"
 # Web browser
 cask "google-chrome"
 # Tools to protect your emails and files
@@ -287,46 +274,5 @@ cask "zen"
 cask "zoom"
 # Desktop client for the Zulip team chat platform
 cask "zulip"
-go "github.com/air-verse/air"
-go "github.com/spf13/cobra-cli"
-go "github.com/go-fuego/fuego/cmd/fuego"
-go "github.com/mitsuhiko/gh-issue-sync/cmd/gh-issue-sync"
-go "github.com/ramya-rao-a/go-outline"
-go "golang.org/x/tools/cmd/goimports"
-go "github.com/golangci/golangci-lint/cmd/golangci-lint"
-go "github.com/pressly/goose/v3/cmd/goose"
-go "golang.org/x/tools/gopls"
-go "golang.org/x/vuln/cmd/govulncheck"
-go "github.com/99designs/gqlgen"
-go "github.com/mattn/hls2mp3"
-go "github.com/google/ko"
-go "github.com/tetzng/miglint/cmd/miglint"
-go "github.com/golang-migrate/migrate/v4/cmd/migrate"
-go "github.com/matryer/moq"
-go "github.com/ogen-go/ogen/cmd/ogen"
-go "google.golang.org/protobuf/cmd/protoc-gen-go"
-go "google.golang.org/grpc/cmd/protoc-gen-go-grpc"
-go "github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway"
-go "github.com/sqlc-dev/sqlc/cmd/sqlc"
-go "golang.org/x/tools/cmd/stringer"
-go "github.com/tetzng/typolice/cmd/typolice"
-go "github.com/google/yamlfmt/cmd/yamlfmt"
-cargo "axum-example"
-cargo "cargo-deny"
-cargo "cargo-dist"
-cargo "cargo-insta"
-cargo "cargo-llvm-cov"
-cargo "cargo-make"
-cargo "cargo-mutants"
-cargo "cargo-shuttle"
-cargo "cargo-tarpaulin"
-cargo "clip-to-notion"
-cargo "dioxus-cli"
-cargo "gelatyx"
-cargo "just"
-cargo "loco-cli"
-cargo "rustlings"
-cargo "sea-orm-cli"
-cargo "version-lsp"
-cargo "wasm-pack"
-npm "corepack"
+go "cmd/go"
+go "cmd/gofmt"
