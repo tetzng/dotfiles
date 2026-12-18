@@ -556,6 +556,20 @@ function M.toggle()
   if current_view() then M.close() else M.open() end
 end
 
+function M.toggle_icons()
+  M.setup()
+  options.icons = not options.icons
+  for _, view in pairs(views) do render(view) end
+end
+
+function M.toggle_git()
+  M.setup()
+  options.git.enabled = not options.git.enabled
+  if poll then poll:stop(); poll:close(); poll = nil end
+  for _, view in pairs(views) do refresh_git(view) end
+  start_poll()
+end
+
 function M.reveal()
   local view = current_view()
   local filename = vim.bo.buftype == "" and api.nvim_buf_get_name(0) or ""
@@ -601,21 +615,6 @@ function M.setup(opts)
     return
   end
   initialized = true
-  api.nvim_create_user_command("Explorer", function(command)
-    if command.args == "" then M.toggle() else M.open({ cwd = command.args }) end
-  end, { nargs = "?", complete = "dir", desc = "Toggle file explorer or open a directory" })
-  api.nvim_create_user_command("ExplorerReveal", M.reveal, { desc = "Reveal current file in explorer" })
-  api.nvim_create_user_command("ExplorerRestore", M.restore, { desc = "Restore a file from Explorer trash" })
-  api.nvim_create_user_command("ExplorerIconsToggle", function()
-    options.icons = not options.icons
-    for _, view in pairs(views) do render(view) end
-  end, { desc = "Toggle Nerd Font explorer icons" })
-  api.nvim_create_user_command("ExplorerGitToggle", function()
-    options.git.enabled = not options.git.enabled
-    if poll then poll:stop(); poll:close(); poll = nil end
-    for _, view in pairs(views) do refresh_git(view) end
-    start_poll()
-  end, { desc = "Toggle saved Git status in Explorer" })
   local group = api.nvim_create_augroup("SelfExplorer", { clear = true })
   api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, { group = group, callback = function()
     local tab = api.nvim_get_current_tabpage()

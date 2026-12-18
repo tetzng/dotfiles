@@ -321,6 +321,22 @@ function M.status()
     rendered = active and state.enabled == true }
 end
 
+function M.toggle()
+  M.setup()
+  local buf = api.nvim_get_current_buf()
+  if vim.bo[buf].filetype ~= "markdown" then vim.notify("MarkdownToggle requires a Markdown buffer", vim.log.levels.INFO); return end
+  vim.b[buf].reader_markdown_disabled = enabled_for(buf)
+  if vim.b[buf].reader_markdown_disabled then
+    status(buf, false, "Disabled with MarkdownToggle")
+    for win, state in pairs(windows) do if state.buf == buf then clear_window(win, true) end end
+  else
+    local state = buffers[buf]
+    if state and state.records and state.tick == api.nvim_buf_get_changedtick(buf) then status(buf, true)
+    elseif state then state.tick = nil end
+    refresh()
+  end
+end
+
 ---@param opts? ReaderFeatureOptions
 function M.setup(opts)
   if initialized and opts == nil then return end
@@ -339,20 +355,6 @@ function M.setup(opts)
     group = group,
     callback = function(args) if args.event == "ColorScheme" or args.match == "background" then colors() end end,
   })
-  api.nvim_create_user_command("MarkdownToggle", function()
-    local buf = api.nvim_get_current_buf()
-    if vim.bo[buf].filetype ~= "markdown" then vim.notify("MarkdownToggle requires a Markdown buffer", vim.log.levels.INFO); return end
-    vim.b[buf].reader_markdown_disabled = enabled_for(buf)
-    if vim.b[buf].reader_markdown_disabled then
-      status(buf, false, "Disabled with MarkdownToggle")
-      for win, state in pairs(windows) do if state.buf == buf then clear_window(win, true) end end
-    else
-      local state = buffers[buf]
-      if state and state.records and state.tick == api.nvim_buf_get_changedtick(buf) then status(buf, true)
-      elseif state then state.tick = nil end
-      refresh()
-    end
-  end, { desc = "Toggle Markdown decoration in this buffer" })
   refresh()
 end
 

@@ -2,6 +2,7 @@ local M = {}
 local entries = require("config.search.entries")
 local paths = require("config.paths")
 local worker = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/search/worker.lua"
+local PRIVATE_DIR_MODE = tonumber("700", 8)
 local active
 
 local function notify(message)
@@ -110,7 +111,7 @@ local function start(mode, opts)
   if vim.fn.isdirectory(root) == 0 then notify("Search directory not found: " .. entries.display(root)); return end
   M.close()
   local session = { temp = vim.fn.tempname(), root = root, origin = vim.api.nvim_get_current_win() }
-  local created, err = vim.uv.fs_mkdir(session.temp, 448)
+  local created, err = vim.uv.fs_mkdir(session.temp, PRIVATE_DIR_MODE)
   if not created then notify("Could not create a temporary search directory: " .. tostring(err)); return end
   active = session
   local ok, failure = pcall(function()
@@ -119,7 +120,7 @@ local function start(mode, opts)
     session.buf = vim.api.nvim_create_buf(false, true)
     session.win = vim.api.nvim_open_win(session.buf, true, config)
     vim.bo[session.buf].bufhidden = "wipe"
-    vim.keymap.set("t", "<C-q>", "<C-q>", { buffer = session.buf })
+    vim.keymap.set("t", "<C-q>", "<C-q>", { buffer = session.buf, desc = "Send selected results to quickfix" })
     vim.keymap.set("n", "q", M.close, { buffer = session.buf, desc = "Close search" })
     local source = 'exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" "$NVIM_SEARCH_MODE" "$NVIM_SEARCH_ROOT" "" "$NVIM_SEARCH_IGNORED"'
     local args = {
@@ -169,13 +170,5 @@ end
 
 function M.files(opts) start("files", opts) end
 function M.grep(opts) start("grep", opts) end
-
-function M.setup()
-  for name, fn in pairs({ SearchFiles = M.files, SearchGrep = M.grep }) do
-    vim.api.nvim_create_user_command(name, function(command)
-      fn({ cwd = command.args, ignored = command.bang })
-    end, { nargs = "?", bang = true, complete = "dir", desc = "Search with preview (! includes ignored files)" })
-  end
-end
 
 return M
