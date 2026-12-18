@@ -65,11 +65,9 @@ abbr -a ... "cd ../.."
 abbr -a .... "cd ../../.."
 abbr -a b brew
 abbr -a bb \
-    "brew bundle dump --force --file="(string escape -- \
+    "GOBIN="(string escape -- "$HOME/go/bin")" brew bundle dump --force --file="(string escape -- \
         "$HOME/dev/dotfiles/Brewfile")
 abbr -a bd "brew doctor"
-abbr -a c code
-abbr -a c. "code ."
 abbr -a ca cargo
 abbr -a cl claude
 abbr -a co colima
@@ -102,7 +100,6 @@ abbr -a gs "git status"
 abbr -a gsh "git push"
 abbr -a gsho "git push origin HEAD"
 abbr -a gsw "git switch"
-abbr -a j just
 abbr -a jb "jj bookmark"
 abbr -a jc --set-cursor 'jj commit -m "%"'
 abbr -a jd "jj diff"
