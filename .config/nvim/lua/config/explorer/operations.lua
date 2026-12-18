@@ -3,7 +3,6 @@ local api, uv = vim.api, vim.uv
 local tree = require("config.explorer.tree")
 local native = require("config.explorer.native")
 local buffers = require("config.explorer.buffers")
-buffers.setup()
 local MAX_ENTRIES, MAX_BYTES = 5000, 256 * 1024 * 1024
 local function same_file(a, b)
   return a and b and a.dev == b.dev and a.ino == b.ino and a.type == b.type and a.size == b.size

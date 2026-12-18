@@ -12,6 +12,7 @@ end
 function M.setup()
   if initialized then return end
   initialized = true
+  require("config.explorer.buffers").setup()
   for _, name in ipairs({ "SearchFiles", "SearchGrep" }) do
     command(name, "search", { nargs = "?", bang = true, complete = "dir",
       desc = "Search with preview (! includes ignored files)" })
