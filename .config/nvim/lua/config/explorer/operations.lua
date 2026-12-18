@@ -4,6 +4,9 @@ local tree = require("config.explorer.tree")
 local native = require("config.explorer.native")
 local buffers = require("config.explorer.buffers")
 local MAX_ENTRIES, MAX_BYTES = 5000, 256 * 1024 * 1024
+local PRIVATE_DIR_MODE = tonumber("700", 8)
+local EXDEV = 18
+
 local function same_file(a, b)
   return a and b and a.dev == b.dev and a.ino == b.ino and a.type == b.type and a.size == b.size
     and a.mtime.sec == b.mtime.sec and a.mtime.nsec == b.mtime.nsec
@@ -27,7 +30,7 @@ local function absolute(path)
   return path
 end
 
-local function destination(path)
+local function path_with_real_parent(path)
   local parent = vim.fs.dirname(path)
   local stat = uv.fs_stat(parent)
   check(stat and stat.type == "directory", "Destination parent directory does not exist.")
@@ -38,7 +41,7 @@ local function source(path)
   return check(uv.fs_lstat(path), "Source does not exist.")
 end
 
-local function buffer_path(path)
+local function resolve_from_existing_ancestor(path)
   local parent, suffix = path, ""
   while parent ~= "/" and not uv.fs_lstat(parent) do
     suffix = "/" .. vim.fs.basename(parent) .. suffix
@@ -48,54 +51,47 @@ local function buffer_path(path)
   return (physical == "/" and "" or physical) .. suffix
 end
 
-local function buffer_moves(src, dst, stat)
+local function source_buffers(src, stat)
   local physical = stat.type ~= "link" and uv.fs_realpath(src) or nil
-  local physical_dst = destination(dst)
-  local moves = {}
+  local matches = {}
   for _, buf in ipairs(api.nvim_list_bufs()) do
     if api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" then
       local name = api.nvim_buf_get_name(buf)
-      local new
       if name == src or ((stat.type == "directory" or stat.type == "link") and tree.contains(src, name)) then
-        new = dst .. name:sub(#src + 1)
+        matches[#matches + 1] = { buf = buf, old = name, suffix = name:sub(#src + 1) }
       elseif physical and name ~= "" then
-        local resolved = buffer_path(name)
+        local resolved = resolve_from_existing_ancestor(name)
         if resolved == physical or (stat.type == "directory" and tree.contains(physical, resolved)) then
-          new = physical_dst .. resolved:sub(#physical + 1)
+          matches[#matches + 1] = { buf = buf, old = name, suffix = resolved:sub(#physical + 1), alias = true }
         end
       end
-      if new then moves[#moves + 1] = { buf = buf, old = name, new = new } end
     end
   end
-  return moves
+  return matches
 end
 
-local function buffer_path_key(path)
-  return check(native.path_key(buffer_path(path)))
-end
-
-local function check_buffers(dst, moves)
+local function check_buffer_collisions(physical_dst, moves)
   local moving = {}
   for _, move in ipairs(moves or {}) do moving[move.buf] = true end
-  local physical = destination(dst)
-  local destination_key = check(native.path_key(physical))
+  local destination_key = check(native.path_key(physical_dst))
   for _, buf in ipairs(api.nvim_list_bufs()) do
     if not moving[buf] and api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" then
       local name = api.nvim_buf_get_name(buf)
       if name ~= "" then
-        local key = buffer_path_key(name)
+        local key = check(native.path_key(resolve_from_existing_ancestor(name)))
         check(not tree.contains(destination_key, key), "A destination buffer is already open: " .. name)
       end
     end
   end
 end
 
-local function check_destination(src, dst, stat)
-  local physical_dst = destination(dst)
+local function checked_destination(src, dst, stat)
+  local physical_dst = path_with_real_parent(dst)
   if stat.type == "directory" then
     local physical_src = check(uv.fs_realpath(src))
     check(not tree.contains(physical_src, physical_dst), "A directory cannot be placed inside itself.")
   end
+  return physical_dst
 end
 
 local function update_buffers(moves, revert)
@@ -162,8 +158,7 @@ end
 function M.create(path, kind)
   return attempt(function()
     path = absolute(path)
-    destination(path)
-    check_buffers(path)
+    check_buffer_collisions(path_with_real_parent(path))
     check(kind == "file" or kind == "directory", "Unknown item type.")
     if kind == "directory" then check(uv.fs_mkdir(path, 493))
     else
@@ -178,9 +173,9 @@ function M.copy(src, dst)
   return attempt(function()
     src, dst = absolute(src), absolute(dst)
     local stat = source(src)
-    check_destination(src, dst, stat)
+    local physical_dst = checked_destination(src, dst, stat)
     check(not uv.fs_lstat(dst), "Destination already exists.")
-    check_buffers(dst)
+    check_buffer_collisions(physical_dst)
     local entries = scan(src)
     local staging = check(uv.fs_mkdtemp(vim.fs.dirname(dst) .. "/.nvim-copy-XXXXXX"))
     local payload = staging .. "/item"
@@ -188,7 +183,7 @@ function M.copy(src, dst)
       for _, item in ipairs(entries) do
         check(unchanged(item), "Source changed during copy.")
         local target = payload .. item.relative
-        if item.stat.type == "directory" then check(uv.fs_mkdir(target, 448))
+        if item.stat.type == "directory" then check(uv.fs_mkdir(target, PRIVATE_DIR_MODE))
         elseif item.stat.type == "link" then check(uv.fs_symlink(item.link, target))
         else check(uv.fs_copyfile(item.path, target, { excl = true })) end
         check(unchanged(item), "Source changed during copy.")
@@ -212,18 +207,21 @@ function M.move(src, dst)
     src, dst = absolute(src), absolute(dst)
     check(src ~= dst, "Source and destination are the same.")
     local stat = source(src)
-    check_destination(src, dst, stat)
+    local physical_dst = checked_destination(src, dst, stat)
     local existing = uv.fs_lstat(dst)
     -- RENAME_EXCL supports case-only renames, but rejects distinct hardlinks.
     if existing then
       check(existing.dev == stat.dev and existing.ino == stat.ino and src:lower() == dst:lower(), "Destination already exists.")
     end
-    local moves = buffer_moves(src, dst, stat)
-    check_buffers(dst, moves)
-    for _, move in ipairs(moves) do check(buffers.preflight(move.buf)) end
+    local moves = source_buffers(src, stat)
+    check_buffer_collisions(physical_dst, moves)
+    for _, move in ipairs(moves) do
+      move.new = (move.alias and physical_dst or dst) .. move.suffix
+      check(buffers.preflight(move.buf))
+    end
     local moved, err, code = native.rename(src, dst)
     if not moved then
-      if code == 18 then error("Cross-volume moves are not supported; the source is unchanged. Copy the item first.", 0) end
+      if code == EXDEV then error("Cross-volume moves are not supported; the source is unchanged. Copy the item first.", 0) end
       error(err, 0)
     end
     local updated, update_err = update_buffers(moves)
@@ -279,10 +277,10 @@ function M.trash(path)
   return attempt(function()
     path = absolute(path)
     local stat = source(path)
-    vim.fn.mkdir(trash_root(), "p", 448)
+    vim.fn.mkdir(trash_root(), "p", PRIVATE_DIR_MODE)
     local root = check(uv.fs_realpath(trash_root()))
     check(not tree.contains(path, root) and not tree.contains(root, path), "The Explorer trash cannot be trashed.")
-    local moves = buffer_moves(path, root .. "/item", stat)
+    local moves = source_buffers(path, stat)
     for _, move in ipairs(moves) do
       check(not vim.bo[move.buf].modified, "Unsaved buffer must be saved or closed first: " .. move.old)
     end

@@ -5,15 +5,21 @@ local ok, ffi = pcall(require, "ffi")
 local rename
 local path_key = function(path) return path end
 if ok and ffi.os == "OSX" then
+  local RENAME_EXCL = 0x00000004
   ffi.cdef("int renamex_np(const char *, const char *, unsigned int); char *strerror(int);")
-  rename = function(src, dst) return ffi.C.renamex_np(src, dst, 4) end
+  rename = function(src, dst) return ffi.C.renamex_np(src, dst, RENAME_EXCL) end
 elseif ok and ffi.os == "Linux" then
+  local AT_FDCWD, RENAME_NOREPLACE = -100, 1
   ffi.cdef("int renameat2(int, const char *, int, const char *, unsigned int); char *strerror(int);")
   local present, symbol = pcall(function() return ffi.C.renameat2 end)
-  if present then rename = function(src, dst) return symbol(-100, src, -100, dst, 1) end end
+  if present then
+    rename = function(src, dst) return symbol(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE) end
+  end
 end
 
 if vim.uv.os_uname().sysname == "Darwin" then
+  local kCFStringEncodingUTF8 = 0x08000100
+  local kCFStringNormalizationFormD, kCFCompareCaseInsensitive = 0, 1
   local available, cf = pcall(function()
     assert(ok, "LuaJIT FFI is unavailable")
     ffi.cdef([[
@@ -28,7 +34,7 @@ if vim.uv.os_uname().sysname == "Darwin" then
       void CFRelease(const void *);
     ]])
     local library = ffi.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
-    local name = library.CFStringCreateWithCString(nil, "en_US_POSIX", 0x08000100)
+    local name = library.CFStringCreateWithCString(nil, "en_US_POSIX", kCFStringEncodingUTF8)
     assert(name ~= nil, "Could not create the comparison locale name.")
     local locale = library.CFLocaleCreate(nil, name)
     library.CFRelease(name)
@@ -41,16 +47,17 @@ if vim.uv.os_uname().sysname == "Darwin" then
     if #path > 65536 then return nil, "Path is too large for safe comparison." end
     local string_ref, mutable
     local success, value = pcall(function()
-      string_ref = library.CFStringCreateWithCString(nil, path, 0x08000100)
+      string_ref = library.CFStringCreateWithCString(nil, path, kCFStringEncodingUTF8)
       assert(string_ref ~= nil, "Path is not valid UTF-8.")
       mutable = library.CFStringCreateMutableCopy(nil, 0, string_ref)
       assert(mutable ~= nil, "Could not allocate a Unicode path.")
-      library.CFStringNormalize(mutable, 0)
-      library.CFStringFold(mutable, 1, cf.locale)
-      local size = tonumber(library.CFStringGetMaximumSizeForEncoding(library.CFStringGetLength(mutable), 0x08000100)) + 1
+      library.CFStringNormalize(mutable, kCFStringNormalizationFormD)
+      library.CFStringFold(mutable, kCFCompareCaseInsensitive, cf.locale)
+      local length = library.CFStringGetLength(mutable)
+      local size = tonumber(library.CFStringGetMaximumSizeForEncoding(length, kCFStringEncodingUTF8)) + 1
       assert(size > 0 and size <= 256 * 1024, "Normalized path is too large.")
       local output = ffi.new("char[?]", size)
-      assert(library.CFStringGetCString(mutable, output, size, 0x08000100) ~= 0, "Could not encode the Unicode path.")
+      assert(library.CFStringGetCString(mutable, output, size, kCFStringEncodingUTF8) ~= 0, "Could not encode the Unicode path.")
       return ffi.string(output)
     end)
     if mutable ~= nil then library.CFRelease(mutable) end

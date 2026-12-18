@@ -1,6 +1,6 @@
 local M = {}
 local api, uv = vim.api, vim.uv
-local baselines, approvals, write_attempts, initialized = {}, {}, {}, false
+local baselines, move_approvals, write_attempts, initialized = {}, {}, {}, false
 
 local function same_file(a, b)
   if not a or not b then return a == b end
@@ -11,7 +11,10 @@ end
 local function remember(buf)
   if not api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then return end
   local path = api.nvim_buf_get_name(buf)
-  if path ~= "" then baselines[buf] = { path = path, stat = uv.fs_stat(path) }; approvals[buf] = nil end
+  if path ~= "" then
+    baselines[buf] = { path = path, stat = uv.fs_stat(path) }
+    move_approvals[buf] = nil
+  end
 end
 
 function M.setup()
@@ -34,7 +37,7 @@ function M.setup()
       and not same_file(attempt.stat, uv.fs_stat(attempt.path)) then remember(event.buf) end
   end })
   api.nvim_create_autocmd("BufWipeout", { group = group, callback = function(event)
-    baselines[event.buf], approvals[event.buf], write_attempts[event.buf] = nil, nil, nil
+    baselines[event.buf], move_approvals[event.buf], write_attempts[event.buf] = nil, nil, nil
   end })
 end
 
@@ -51,7 +54,7 @@ local function has_custom_writer(buf, path)
 end
 
 function M.preflight(buf)
-  approvals[buf] = nil
+  move_approvals[buf] = nil
   if not api.nvim_buf_is_valid(buf) then return nil, "Buffer no longer exists." end
   if vim.bo[buf].buftype ~= "" then return nil, "Only normal file buffers can be renamed." end
   local path = api.nvim_buf_get_name(buf)
@@ -65,8 +68,13 @@ function M.preflight(buf)
       return nil, "File changed since the last read or save; reload or save it before renaming."
     end
   end
-  approvals[buf] = { path = path, stat = disk }
+  move_approvals[buf] = { path = path, stat = disk }
   return true
+end
+
+local function preserve_approval_for_rollback(buf, path)
+  move_approvals[buf].path = path
+  if baselines[buf] then baselines[buf].path = path end
 end
 
 local function ignore_except(event)
@@ -83,7 +91,7 @@ end
 function M.rename(buf, path)
   if not api.nvim_buf_is_valid(buf) then return nil, "Buffer no longer exists." end
   local old = api.nvim_buf_get_name(buf)
-  local approved = approvals[buf]
+  local approved = move_approvals[buf]
   if not approved or approved.path ~= old then return nil, "Buffer rename requires a successful preflight before moving the file." end
   if not same_file(approved.stat, uv.fs_stat(path)) then return nil, "File changed while it was being moved." end
   if has_custom_writer(buf, path) then return nil, "A custom write handler owns the destination buffer." end
@@ -109,8 +117,7 @@ function M.rename(buf, path)
   if not success and api.nvim_buf_is_valid(buf) then pcall(api.nvim_buf_set_name, buf, old) end
   vim.o.eventignore = previous_ignore
   if not success then return nil, tostring(err) end
-  approved.path = path
-  if baselines[buf] then baselines[buf].path = path end
+  preserve_approval_for_rollback(buf, path)
   return true
 end
 
