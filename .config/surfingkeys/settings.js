@@ -428,7 +428,7 @@ reMap("gr", "gT"); // Go to first activated tab
 reMap("<Ctrl-i>", "<Ctrl-Alt-i>"); // Go to edit box with neovim editor
 reMap("<Ctrl-u>", "u"); // Scroll half page up
 reMap("<Ctrl-d>", "d"); // Scroll half page down
-reMap("<Ctrl-h", "S"); // Go back in history
+reMap("<Ctrl-h>", "S"); // Go back in history
 reMap("<Ctrl-l>", "D"); // Go forward in history
 ireMap("<Ctrl-w>", "<Alt-w>"); // Delete a word backwards
 ireMap("<Ctrl-i>", "<Ctrl-Alt-i>"); // Open neovim for current input
@@ -458,7 +458,7 @@ settings.hintAlign = "center"; // Alignment of hints on their target elements. [
 settings.hintExplicit = false; // Whether to wait for explicit input when there is only a single hint available
 settings.hintShiftNonActive = false; // Whether new tab is active after entering hint while holding shift
 settings.defaultSearchEngine = "g"; // The default search engine used in Omnibar.
-settings.blocklistPattern = /notion.so|feedly.com|mail.google.com/; // A regex to match the sites that will have Surfingkeys disabled.
+settings.blocklistPattern = /^https?:\/\/(?:[a-z0-9-]+\.)*(?:notion\.so|feedly\.com|mail\.google\.com)(?::\d+)?(?:[/?#]|$)/i; // Disable Surfingkeys only on these hosts and their subdomains.
 settings.focusAfterClosed = "right"; // Which tab will be focused after the current tab is closed. ["left", "right", "last"]
 settings.repeatThreshold = 99; // The maximum of actions to be repeated.
 settings.tabsMRUOrder = true; // Whether to list opened tabs in order of most recently used beneath Omnibar.
