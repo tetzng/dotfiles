@@ -24,6 +24,8 @@ local defaults = {
   markdown = { enabled = true }, ui = { enabled = true }, statusline = { enabled = true },
   colors = { dark = {}, light = {} },
 }
+local root_schema = {}
+for name, fields in pairs(schemas) do root_schema[name] = { fields = fields } end
 
 local function invalid(path, expected)
   error("Invalid setting " .. path .. ": expected " .. expected, 0)
@@ -62,9 +64,7 @@ end
 ---@param opts? ReaderSettings
 ---@return ReaderSettings
 function M.validate(opts)
-  local root = {}
-  for name, fields in pairs(schemas) do root[name] = { fields = fields } end
-  return merge(opts, defaults, root, "settings")
+  return merge(opts, defaults, root_schema, "settings")
 end
 
 ---@return ReaderSettings
@@ -73,10 +73,11 @@ function M.load()
   if ok then ok, value = pcall(M.validate, value) end
   last_error = not ok and tostring(value) or nil
   if last_error then
+    local message = last_error .. ". Using default reader settings. See :checkhealth config."
     vim.schedule(function()
-      vim.notify(last_error .. ". Using default reader settings; see :checkhealth config.", vim.log.levels.WARN)
+      vim.notify(message, vim.log.levels.WARN)
     end)
-    initial = vim.deepcopy(defaults)
+    initial = defaults
   else
     initial = value
   end

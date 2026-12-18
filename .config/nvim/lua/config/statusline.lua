@@ -3,7 +3,7 @@ local paths = require("config.paths")
 local initialized, enabled = false, false
 local original
 ---@type ReaderFeatureOptions
-local options = { enabled = true }
+local options = require("config.preferences").initial("statusline")
 local expression = "%!v:lua.require('config.statusline').render()"
 
 local function literal(text)
@@ -131,18 +131,13 @@ end
 ---@param opts? ReaderFeatureOptions
 function M.setup(opts)
   if initialized and opts == nil then return end
-  options = require("config.preferences").resolve("statusline", opts)
+  if opts ~= nil then options = require("config.preferences").resolve("statusline", opts) end
   highlights()
   if initialized then apply(options.enabled); return end
   initialized = true
   original = { statusline = vim.go.statusline, laststatus = vim.o.laststatus, showmode = vim.o.showmode }
   local group = vim.api.nvim_create_augroup("ReaderStatusline", { clear = true })
-  vim.api.nvim_create_autocmd({ "ColorScheme", "OptionSet" }, {
-    group = group,
-    callback = function(ev)
-      if ev.event == "ColorScheme" or ev.match == "background" then highlights() end
-    end,
-  })
+  require("config.theme").on_change(group, highlights)
   vim.api.nvim_create_user_command("StatuslineToggle", function() apply(not enabled) end,
     { desc = "Toggle reader statusline" })
   apply(options.enabled)

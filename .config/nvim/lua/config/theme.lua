@@ -1,5 +1,6 @@
 local M = {}
-local overrides = { dark = {}, light = {} }
+local preferences = require("config.preferences")
+local overrides = preferences.initial("colors")
 local palettes = {
   dark = {
     rosewater = "#f5e0dc", flamingo = "#f2cdcd", pink = "#f5c2e7", mauve = "#cba6f7", red = "#f38ba8",
@@ -19,7 +20,12 @@ local palettes = {
 
 ---@param opts? ReaderColorsOptions
 function M.setup(opts)
-  overrides = require("config.preferences").resolve("colors", opts)
+  overrides = preferences.resolve("colors", opts)
+end
+
+function M.on_change(group, update)
+  vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = update })
+  vim.api.nvim_create_autocmd("OptionSet", { group = group, pattern = "background", callback = update })
 end
 
 ---@return table<string, string>

@@ -1,9 +1,9 @@
 local M = {}
 local ns = vim.api.nvim_create_namespace("reader_git")
-local states, enabled, initialized = {}, true, false
-local poll
 ---@type ReaderGitOptions
-local options = { enabled = true, poll_interval_ms = 2500 }
+local options = require("config.preferences").initial("git")
+local states, enabled, initialized = {}, options.enabled, false
+local poll
 local MAX_BYTES, MAX_LINES = 1024 * 1024, 20000
 
 local function valid(buf) return vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_is_loaded(buf) end
@@ -298,8 +298,7 @@ end
 ---@param opts? ReaderGitOptions
 function M.setup(opts)
   if initialized and opts == nil then return end
-  local resolved = require("config.preferences").resolve("git", opts)
-  options = resolved
+  if opts ~= nil then options = require("config.preferences").resolve("git", opts) end
   if initialized then set_enabled(options.enabled); return end
   initialized = true
   local function colors()
@@ -310,9 +309,7 @@ function M.setup(opts)
   end
   colors()
   local group = vim.api.nvim_create_augroup("ReaderGit", { clear = true })
-  vim.api.nvim_create_autocmd({ "ColorScheme", "OptionSet" }, { group = group, callback = function(event)
-    if event.event == "ColorScheme" or event.match == "background" then colors() end
-  end })
+  require("config.theme").on_change(group, colors)
   vim.api.nvim_create_autocmd({ "BufEnter", "BufFilePost", "BufWritePost", "FileChangedShellPost" }, {
     group = group, callback = function(event) attach(event.buf) end,
   })

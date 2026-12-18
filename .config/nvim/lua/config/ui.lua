@@ -3,7 +3,7 @@ local enabled = false
 local available
 local initialized, last_error = false, nil
 ---@type ReaderFeatureOptions
-local options = { enabled = true }
+local options = require("config.preferences").initial("ui")
 
 local function apply(enable)
   if available == nil then
@@ -39,7 +39,7 @@ end
 ---@param opts? ReaderFeatureOptions
 function M.setup(opts)
   if initialized and opts == nil then return end
-  options = require("config.preferences").resolve("ui", opts)
+  if opts ~= nil then options = require("config.preferences").resolve("ui", opts) end
   if initialized then apply(options.enabled); return end
   initialized = true
   local group = vim.api.nvim_create_augroup("ReaderUI", { clear = true })

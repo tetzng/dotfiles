@@ -48,8 +48,21 @@ saved, attributable lines. These views do not stage, reset, or commit changes.
 
 ## Settings
 
-Edit [settings.lua](lua/config/settings.lua), then restart Neovim.
-Omitted values use defaults; invalid settings fall back to defaults with a message.
+Edit [settings.lua](lua/config/settings.lua) for feature toggles, Explorer layout,
+Git timing, and color overrides. Restart Neovim and use `:ReaderInfo` to check
+the result. Omitted fields use their defaults. If validation fails, Neovim
+reports the invalid key and starts with the default settings.
+
+| Other changes | File |
+| --- | --- |
+| Editor options, leader key, and Neovide appearance | [options.lua](lua/config/options.lua) |
+| Navigation, editing, search, and Explorer shortcuts | [keymaps.lua](lua/config/keymaps.lua) |
+| Git navigation and preview shortcuts | [git.lua](lua/config/git.lua) |
+| Commands that load search, Explorer, or Markdown on demand | [startup.lua](lua/config/startup.lua) |
+| Color palettes and highlight updates | [theme.lua](lua/config/theme.lua) |
+| Defaults and validation rules | [preferences.lua](lua/config/preferences.lua) |
+
+### Values and limits
 
 | Setting | Default | Accepted range |
 | --- | --- | --- |

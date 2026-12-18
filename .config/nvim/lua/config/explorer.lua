@@ -606,7 +606,7 @@ end
 ---@param opts? ReaderExplorerOptions
 function M.setup(opts)
   if initialized and opts == nil then return end
-  options = preferences.resolve("explorer", opts == nil and options or opts)
+  if opts ~= nil then options = preferences.resolve("explorer", opts) end
   if poll then poll:stop(); poll:close(); poll = nil end
   appearance.highlights()
   if initialized then
@@ -639,9 +639,7 @@ function M.setup(opts)
       if #windows(view, api.nvim_get_current_tabpage()) > 0 then refresh_git(view) end
     end
   end })
-  api.nvim_create_autocmd({ "ColorScheme", "OptionSet" }, { group = group, callback = function(event)
-    if event.event == "ColorScheme" or event.match == "background" then appearance.highlights() end
-  end })
+  require("config.theme").on_change(group, appearance.highlights)
   api.nvim_create_autocmd("VimLeavePre", { group = group, callback = function()
     if poll then poll:stop(); poll:close(); poll = nil end
     for _, view in pairs(views) do if view.git then git.cancel(view.git) end end

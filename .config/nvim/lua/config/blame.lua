@@ -1,8 +1,9 @@
 local M = {}
 local paths = require("config.paths")
 local ns = vim.api.nvim_create_namespace("reader_git_blame")
-local options = { enabled = true, delay_ms = 400 }
-local initialized, enabled, inserting = false, true, false
+---@type ReaderBlameOptions
+local options = require("config.preferences").initial("blame")
+local initialized, enabled, inserting = false, options.enabled, false
 local generation, timer, job, target = 0, nil, nil, nil
 local state, attached = { reason = "Not initialized" }, {}
 local jobs = {}
@@ -335,13 +336,12 @@ end
 ---@param opts? ReaderBlameOptions
 function M.setup(opts)
   if initialized and opts == nil then return end
-  local resolved = require("config.preferences").resolve("blame", opts)
-  options, enabled = resolved, resolved.enabled
+  if opts ~= nil then options = require("config.preferences").resolve("blame", opts) end
+  enabled = options.enabled
   initialized, inserting = true, vim.api.nvim_get_mode().mode:match("^[iR]") ~= nil
   colors()
   local group = vim.api.nvim_create_augroup("ReaderGitBlame", { clear = true })
-  vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = colors })
-  vim.api.nvim_create_autocmd("OptionSet", { group = group, pattern = "background", callback = colors })
+  require("config.theme").on_change(group, colors)
   vim.api.nvim_create_autocmd("OptionSet", { group = group, pattern = "modified", callback = queue })
   vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter", "CursorMoved", "BufFilePost", "BufWritePost",
     "FileChangedShellPost", "FocusGained", "ShellCmdPost" }, { group = group, callback = queue })

@@ -340,7 +340,7 @@ end
 ---@param opts? ReaderFeatureOptions
 function M.setup(opts)
   if initialized and opts == nil then return end
-  options = require("config.preferences").resolve("markdown", opts == nil and options or opts)
+  if opts ~= nil then options = require("config.preferences").resolve("markdown", opts) end
   colors()
   if initialized then refresh(); return end
   initialized = true
@@ -351,10 +351,7 @@ function M.setup(opts)
   })
   api.nvim_create_autocmd("WinClosed", { group = group, callback = function(args) clear_window(tonumber(args.match), false) end })
   api.nvim_create_autocmd("BufWipeout", { group = group, callback = function(args) buffers[args.buf] = nil end })
-  api.nvim_create_autocmd({ "ColorScheme", "OptionSet" }, {
-    group = group,
-    callback = function(args) if args.event == "ColorScheme" or args.match == "background" then colors() end end,
-  })
+  require("config.theme").on_change(group, colors)
   refresh()
 end
 
