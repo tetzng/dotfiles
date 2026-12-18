@@ -1,15 +1,22 @@
 [tools]
 flutter = "latest"
+go = "latest"
 golangci-lint = "latest"
+hadolint = "latest"
+jactionlint = "latest"
 neovim = "latest"
 node = "lts"
 pnpm = "12"
 python = "latest"
 ruby = "latest"
+shellcheck = "latest"
+shfmt = "latest"
+uv = "latest"
 zig = "latest"
+zizmor = "latest"
 
 [settings]
-idiomatic_version_file_enable_tools = ["python", "node"]
+idiomatic_version_file_enable_tools = ["python", "node", "ruby"]
 
 [settings.npm]
 package_manager = "pnpm"
