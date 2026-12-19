@@ -127,6 +127,32 @@ test("disk comparison reads literal paths and preserves unsaved text and CRLF fi
   assert(vim.fn.readfile(path, "b")[2] == "new disk text\r")
 end)
 
+test("disk comparison preserves explicit source encoding and file format", function()
+  local path = root .. "/latin1 % $HOME | #.txt"
+  vim.fn.writefile({ "\195\169" }, path)
+  api.nvim_cmd({ cmd = "edit", args = { "++enc=latin1 " .. path }, magic = { file = false, bar = false } }, {})
+  local buf, original = api.nvim_get_current_buf(), vim.fn.getline(1)
+  assert(vim.bo.fileencoding == "latin1" and original ~= "é")
+  api.nvim_buf_set_lines(buf, 0, 1, false, { "é" })
+  vim.cmd.DiffDisk()
+  assert(vim.bo.filetype == "diff", "the UTF-8 edit matched the Latin-1 disk text")
+  local diff = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  assert(diff:find("-" .. original .. "\n+é", 1, true), diff)
+  vim.cmd.close()
+  assert(api.nvim_get_current_buf() == buf and vim.bo.modified and vim.bo.fileencoding == "latin1")
+  assert(vim.fn.readfile(path, "b")[1] == "\195\169")
+
+  local dos = root .. "/literal CR.txt"
+  vim.fn.writefile({ "unchanged\r", "old\r" }, dos)
+  api.nvim_cmd({ cmd = "edit", args = { "++ff=unix " .. dos }, magic = { file = false, bar = false } }, {})
+  assert(vim.bo.fileformat == "unix" and vim.fn.getline(1) == "unchanged\r")
+  api.nvim_buf_set_lines(0, 1, 2, false, { "new\r" })
+  vim.cmd.DiffDisk()
+  local unix = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  assert(unix:find("-old\r\n+new\r", 1, true) and not unix:find("-unchanged", 1, true), unix)
+  vim.cmd.close()
+end)
+
 test("JSON preview formats unsaved text in a disposable split and rejects invalid input", function()
   local path = root .. "/preview.json"
   vim.fn.writefile({ "{}" }, path)

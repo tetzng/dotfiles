@@ -34,9 +34,12 @@ function M.disk()
     return warn("DiffDisk needs a regular text file.")
   end
   if stat.size > files.max_bytes or files.large_size(0) then return warn("File too large for DiffDisk.") end
+  local encoding = vim.bo.fileencoding ~= "" and vim.bo.fileencoding or vim.o.encoding
+  if not encoding:match("^[%w._-]+$") then return warn("Unsupported file encoding for DiffDisk.") end
+  local source = ("++edit ++enc=%s ++ff=%s %s"):format(encoding, vim.bo.fileformat, path)
   local buf = api.nvim_create_buf(false, true)
   local ok, disk = pcall(api.nvim_buf_call, buf, function()
-    vim.cmd.read({ args = { "++edit " .. path }, mods = { noautocmd = true, silent = true, keepalt = true },
+    vim.cmd.read({ args = { source }, mods = { noautocmd = true, silent = true, keepalt = true },
       magic = { file = false, bar = false } })
     return text(buf, 1)
   end)
