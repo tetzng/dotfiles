@@ -94,17 +94,22 @@ local function local_file(relative)
   if relative:find("[%c\\]") or relative:match("^[/~]") or relative:match("^%a[%w+.-]*:") then return end
   local name = api.nvim_buf_get_name(0)
   if name == "" or vim.bo.buftype ~= "" then return end
-  local dir = uv.fs_realpath(vim.fs.dirname(name))
-  if not dir then return end
-  local project = paths.git_root(name)
-  local root = uv.fs_realpath(project or vim.fn.getcwd())
+  local dir, source = uv.fs_realpath(vim.fs.dirname(name)), uv.fs_realpath(name)
+  if not dir or not source then return end
+  local project, real_project = paths.git_root(name), paths.git_root(source)
+  local entry = dir .. "/" .. vim.fs.basename(name)
+  if entry ~= source and paths.git_root(entry) ~= real_project then return end
+  local root = uv.fs_realpath(project or real_project or vim.fn.getcwd())
   if not root then return end
-  if not project and not within(root, dir) then root = dir end
-  if not within(root, dir) or not within(root, uv.fs_realpath(name)) then return end
+  if not project and not real_project and not within(root, dir) then root = dir end
+  local function allowed(path)
+    return within(root, path) and (not real_project or within(real_project, path))
+  end
+  if not allowed(dir) or not allowed(source) then return end
   local target = dir
   for part in relative:gmatch("[^/]+") do
     target = uv.fs_realpath(target .. "/" .. part)
-    if not within(root, target) then return end
+    if not allowed(target) then return end
   end
   local stat = uv.fs_stat(target)
   if stat and stat.type == "file" then return target end

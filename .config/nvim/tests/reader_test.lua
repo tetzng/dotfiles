@@ -422,6 +422,51 @@ test("links stay in the project even through encoded parents and symlinks", func
   end
 end)
 
+local function reopen_through_alias(alias, actual, content)
+  local file = alias .. "/index.md"
+  write(file, content)
+  edit(file)
+  assert(vim.uv.fs_rename(alias, actual))
+  assert(vim.uv.fs_symlink(actual, alias))
+  vim.cmd.edit({ bang = true })
+  assert(api.nvim_buf_get_name(0) == file and vim.uv.fs_realpath(file) == actual .. "/index.md")
+  return api.nvim_get_current_buf()
+end
+
+test("a Markdown source opened through an alias uses the real Git root before the working directory", function()
+  write(base .. "/outside.txt", "outside\n")
+  local original = reopen_through_alias(base .. "/alias", root .. "/linked-docs",
+    "[outside](../../outside.txt)\n[inside](../docs/inside.md)\n")
+  local cwd = vim.fn.getcwd()
+  api.nvim_set_current_dir(base)
+  key("<Space>mo")
+  api.nvim_set_current_dir(cwd)
+  assert(api.nvim_get_current_buf() == original and notice, "link escaped the real Git root")
+  api.nvim_win_set_cursor(0, { 2, 0 })
+  key("<Space>mo")
+  assert(api.nvim_buf_get_name(0) == root .. "/docs/inside.md")
+end)
+
+test("a symlink to a Markdown file in another Git root cannot open siblings of the alias", function()
+  local alias = base .. "/source.md"
+  write(root .. "/docs/direct.md", "[outside](sibling.txt)\n")
+  write(base .. "/sibling.txt", "outside\n")
+  assert(vim.uv.fs_symlink(root .. "/docs/direct.md", alias))
+  local original = edit(alias)
+  assert(api.nvim_buf_get_name(original) == alias)
+  key("<Space>mo")
+  assert(api.nvim_get_current_buf() == original and notice, "file alias escaped the source Git root")
+end)
+
+test("a Markdown alias cannot discard the original Git boundary", function()
+  local other = base .. "/other"
+  git("init", "-b", "main", other)
+  local original = reopen_through_alias(root .. "/foreign", other .. "/docs", "[sibling](sibling.md)\n")
+  write(other .. "/docs/sibling.md", "sibling\n")
+  key("<Space>mo")
+  assert(api.nvim_get_current_buf() == original and notice, "link escaped the original Git root")
+end)
+
 test("opening a link preserves unsaved edits", function()
   edit(doc, 13)
   api.nvim_buf_set_lines(source, -1, -1, true, { "# New unsaved title" })
