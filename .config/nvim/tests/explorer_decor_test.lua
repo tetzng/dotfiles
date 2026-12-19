@@ -85,6 +85,52 @@ local function test(name, fn)
   explorer.setup({})
 end
 
+test("compact directories preserve the deepest target and watch intermediate folders", function()
+  local dir = base .. "/compact"
+  local src, middle, last = dir .. "/src", dir .. "/src/components", dir .. "/src/components/ui"
+  write(last .. "/item.txt")
+  assert(vim.uv.fs_symlink(middle, dir .. "/alias"))
+  local view = start(dir)
+  for _, path in ipairs({ src, middle, last }) do
+    wait_for(function() return row(view, path) end, "folder missing")
+    choose(view, path)
+    key("l")
+  end
+  wait_for(function() return row(view, last .. "/item.txt") end, "leaf missing")
+  choose(view, src)
+  key("gK")
+  local line, entry = row(view, last)
+  assert(entry.label:find("src/components/ui/", 1, true), entry.label)
+  assert(api.nvim_win_get_cursor(0)[1] == line and view.positions[middle] == line)
+  assert(row(view, last .. "/item.txt") and view.cache[src] and view.cache[middle])
+  choose(view, dir .. "/alias"); key("l")
+  wait_for(function() return row(view, dir .. "/alias/ui") end, "collapsed a symlink")
+  local alias = row(view, dir .. "/alias")
+  assert(alias and alias ~= row(view, dir .. "/alias/ui"))
+  choose(view, last .. "/item.txt"); key("h")
+  assert(api.nvim_win_get_cursor(0)[1] == view.positions[last])
+  write(middle .. "/.second", "new")
+  wait_for(function() return row(view, middle) and row(view, last) end, "missed intermediate directory change")
+  key("gK")
+  assert(row(view, src) and row(view, middle) and row(view, last))
+end)
+
+test("unknown directory entries preserve symlink identity", function()
+  local dir = base .. "/unknown"
+  write(dir .. "/target/file")
+  assert(vim.uv.fs_symlink(dir .. "/target", dir .. "/alias"))
+  local next_entry, entries = vim.uv.fs_scandir_next, nil
+  vim.uv.fs_scandir_next = function(handle)
+    local name, kind = next_entry(handle)
+    return name, name and "unknown" or kind
+  end
+  require("config.explorer.tree").read(dir, function(found) entries = found end)
+  local done = vim.wait(3000, function() return entries ~= nil end, 10)
+  vim.uv.fs_scandir_next = next_entry
+  assert(done and entries[1].name == "alias" and entries[1].link and entries[1].directory)
+  assert(entries[2].name == "target" and not entries[2].link and entries[2].directory)
+end)
+
 test("Git filters retain changed ancestors and refresh after an external edit", function()
   local view = start()
   ready(view)

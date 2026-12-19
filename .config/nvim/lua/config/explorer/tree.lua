@@ -40,8 +40,12 @@ function M.read(path, callback)
         if name ~= ".git" then
           if #entries >= MAX_ENTRIES then limited = true; break end
           local full = vim.fs.joinpath(path, name)
+          if not kind or kind == "unknown" then
+            local stat = uv.fs_lstat(full)
+            kind = stat and stat.type or kind
+          end
           local link = kind == "link"
-          if link or kind == "unknown" then
+          if link then
             local stat = uv.fs_stat(full)
             kind = stat and stat.type or kind
           end
