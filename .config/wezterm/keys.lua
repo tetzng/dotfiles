@@ -5,7 +5,8 @@ local M = {}
 
 M.leader = { key = ";", mods = "CTRL" }
 M.keys = {
-  -- split pane
+  { key = "\\", mods = "ALT", action = act.SplitHorizontal({ domain = "CurrentPaneDomain" }) },
+  { key = "-", mods = "ALT", action = act.SplitVertical({ domain = "CurrentPaneDomain" }) },
   {
     key = "%",
     mods = "LEADER",
