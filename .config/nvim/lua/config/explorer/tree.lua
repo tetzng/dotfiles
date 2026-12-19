@@ -7,12 +7,15 @@ function M.contains(root, path)
 end
 
 function M.is_cycle(root, path)
-  local resolved = uv.fs_realpath(path)
-  local parent = vim.fs.dirname(path)
-  while resolved and parent and M.contains(root, parent) do
-    if uv.fs_realpath(parent) == resolved then return true end
-    if parent == root then break end
-    parent = vim.fs.dirname(parent)
+  local seen = {}
+  while path and M.contains(root, path) do
+    local resolved = uv.fs_realpath(path)
+    if resolved then
+      if seen[resolved] then return true end
+      seen[resolved] = true
+    end
+    if path == root then break end
+    path = vim.fs.dirname(path)
   end
   return false
 end

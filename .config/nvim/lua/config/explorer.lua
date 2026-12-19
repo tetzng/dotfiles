@@ -14,6 +14,7 @@ local initialized = false
 local views, remembered = {}, {}
 local clipboard
 local poll
+local pending_keys = api.nvim_create_namespace("SelfExplorerPending")
 local MAX_ROWS = 5000
 local tree_options = { number = false, relativenumber = false, wrap = false, list = false,
   signcolumn = "no", foldcolumn = "0", foldenable = false, cursorline = true,
@@ -135,6 +136,31 @@ decorate = function(view)
   appearance.decorate(view)
 end
 
+local function stop_pending_keys()
+  vim.on_key(nil, pending_keys)
+end
+
+local function cancel_pending(view, win)
+  if not view.pending[win] then return end
+  view.pending[win] = nil
+  if win == api.nvim_get_current_win() then stop_pending_keys() end
+end
+
+local function cancel_moved_selection()
+  local win = api.nvim_get_current_win()
+  local view = views[api.nvim_win_get_buf(win)]
+  local pending = view and view.pending[win]
+  if pending and pending.row and pending.row ~= api.nvim_win_get_cursor(win)[1] then
+    cancel_pending(view, win)
+  end
+end
+
+local function watch_pending_keys(view, win)
+  if win == api.nvim_get_current_win() then
+    vim.on_key(view.pending[win] and cancel_moved_selection or nil, pending_keys)
+  end
+end
+
 render = function(view)
   local shown, selections = windows(view), {}
   if #shown == 0 then return end
@@ -150,6 +176,9 @@ render = function(view)
   local function add(node, depth)
     if #rows >= MAX_ROWS then return end
     local directory = node.directory
+    if directory and node.link and view.expanded[node.path] and tree.is_cycle(view.root, node.path) then
+      view.expanded[node.path] = nil
+    end
     local name = node.name or vim.fs.basename(node.path)
     local icon, icon_highlight = appearance.icon(node, view.expanded[node.path], options.icons)
     local prefix = string.rep("  ", depth)
@@ -214,6 +243,7 @@ render = function(view)
     else
       api.nvim_win_set_cursor(win, { row, 0 })
     end
+    watch_pending_keys(view, win)
   end
 end
 
@@ -256,6 +286,7 @@ local function activate(view, action, expand_only)
   local entry = current_entry(view)
   if not entry or not entry.path then return end
   if entry.directory then
+    cancel_pending(view, tree_window(view))
     if entry.path == view.root and view.expanded[entry.path] then return end
     if view.expanded[entry.path] then
       if expand_only then return end
@@ -282,6 +313,7 @@ local function activate(view, action, expand_only)
 end
 
 local function parent(view)
+  cancel_pending(view, tree_window(view))
   local entry = current_entry(view)
   if not entry then return end
   if entry.directory and entry.path ~= view.root and view.expanded[entry.path] then
@@ -501,6 +533,7 @@ local function mouse(view, open)
   local position = vim.fn.getmousepos()
   if not api.nvim_win_is_valid(position.winid) or api.nvim_win_get_buf(position.winid) ~= view.buf then return end
   if position.line < 1 or position.line > #view.rows then return end
+  cancel_pending(view, position.winid)
   api.nvim_set_current_win(position.winid)
   api.nvim_win_set_cursor(position.winid, { position.line, 0 })
   if open then activate(view) end
@@ -620,6 +653,8 @@ local function create_view(root, saved)
   vim.bo[view.buf].undolevels = -1
   vim.b[view.buf].explorer_root = root
   views[view.buf] = view
+  api.nvim_create_autocmd("WinLeave", { group = "SelfExplorer", buffer = view.buf, callback = stop_pending_keys })
+  api.nvim_create_autocmd("CursorMoved", { group = "SelfExplorer", buffer = view.buf, callback = cancel_moved_selection })
   maps(view)
   return view
 end
@@ -776,7 +811,11 @@ function M.setup(opts)
     if not view then return end
     local tab, win = api.nvim_get_current_tabpage(), api.nvim_get_current_win()
     if event.event == "TabEnter" then view = separate_tab(view, tree_win, tab) end
-    if win == tree_win then view.focus[tab] = win; return end
+    if win == tree_win then
+      view.focus[tab] = win
+      watch_pending_keys(view, win)
+      return
+    end
     if not navigation.editor(win, tab) then return end
     view.targets[tab] = win
     if view.scheduled then return end
@@ -802,7 +841,7 @@ function M.setup(opts)
       remembered[tab] = { root = view.root, hidden = view.hidden, pinned = view.pinned,
         expanded = view.expanded }
     end
-    view.pending[win] = nil
+    cancel_pending(view, win)
   end })
   api.nvim_create_autocmd("BufWipeout", { group = group, callback = function(event)
     local view = views[event.buf]

@@ -24,9 +24,11 @@ end
 
 function M.under(root, file, real_root)
   if not file then return end
-  if tree.contains(root, file) then return file end
-  real_root = real_root or vim.uv.fs_realpath(root)
   local real_file = physical(file)
+  if tree.contains(root, file) and (real_file == file or not tree.is_cycle(root, vim.fs.dirname(file))) then
+    return file
+  end
+  real_root = real_root or vim.uv.fs_realpath(root)
   if real_root and tree.contains(real_root, real_file) then
     return vim.fs.joinpath(root, real_file:sub(#real_root + 1))
   end
