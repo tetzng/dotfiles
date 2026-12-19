@@ -203,9 +203,20 @@ render = function(view)
       view.expanded[node.path] = nil
     end
     local name = node.name or vim.fs.basename(node.path)
+    local parent, chain = node.parent, nil
+    while view.compact and directory and node.path ~= view.root and not node.link and view.expanded[node.path] do
+      local result = children(view, node.path)
+      if result.loading or result.error or result.limited or #result.entries ~= 1 then break end
+      local child = result.entries[1]
+      if not child.directory or child.link or not matches(view, child) then break end
+      chain = chain or {}
+      chain[#chain + 1] = node.path
+      directories[#directories + 1] = node.path
+      node, name = child, name .. "/" .. child.name
+    end
     local icon, icon_highlight = appearance.icon(node, view.expanded[node.path], options.icons)
     local prefix = string.rep("  ", depth)
-    local row = { path = node.path, parent = node.parent, directory = directory,
+    local row = { path = node.path, parent = parent, directory = directory, chain = chain,
       label = prefix .. icon .. " " .. paths.display(name) .. (directory and name ~= "/" and "/" or "") .. (node.link and " ->" or ""),
       icon = icon, icon_col = #prefix, icon_highlight = icon_highlight,
       highlight = directory and "Directory" or node.link and "Special" or nil }
@@ -240,6 +251,7 @@ render = function(view)
   for i, row in ipairs(rows) do
     text[i] = row.label
     if row.path then positions[row.path] = i end
+    if row.chain then for _, path in ipairs(row.chain) do positions[path] = i end end
   end
   vim.bo[view.buf].modifiable = true
   api.nvim_buf_set_lines(view.buf, 0, -1, false, text)
@@ -622,6 +634,7 @@ local function maps(view)
     if key == "hide_ignored" and not options.git.show_ignored then refresh_git(view) end
     render(view)
   end
+  map("gK", function() view.compact = not view.compact; render(view) end, "Toggle compact folder chains")
   map("gC", function() filter_git("changes_only") end, "Toggle changed paths only")
   map("<leader>p", function()
     require("config.explorer.preview").toggle(view, current_entry(view))
@@ -668,7 +681,7 @@ local function maps(view)
       .. (clipboard and ("\nClipboard (" .. clipboard.kind .. "): " .. paths.display(clipboard.path)) or "")
       .. (view.git and view.git.reason and ("\n" .. view.git.reason) or "")
       .. "\nBuffers: ○ loaded  ● unsaved"
-      .. "\ngC: changed only  gI: hide ignored  g/: filename filter  Space p: preview"
+      .. "\ngC: changed only  gI: hide ignored  g/: filename filter  gK: compact folders  Space p: preview"
       .. "\nzM: collapse all  zC: keep current ancestors\ng.: set root  -: parent root  P: pin/unpin"
       .. "\nSpace ca/cr/cn: copy absolute path/relative path/basename"
       .. "\nSpace sf/sg: find files/search text in selection  gF: reveal in Finder"
