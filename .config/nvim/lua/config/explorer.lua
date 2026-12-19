@@ -3,6 +3,7 @@ local api = vim.api
 local paths = require("config.paths")
 local tree = require("config.explorer.tree")
 local navigation = require("config.explorer.navigation")
+local watch = require("config.explorer.watch")
 local operations = require("config.explorer.operations")
 local git = require("config.explorer.git")
 local appearance = require("config.explorer.appearance")
@@ -100,10 +101,14 @@ local function children(view, path)
   if view.cache[path] then return view.cache[path] end
   local result = { loading = true }
   view.cache[path] = result
-  tree.read(path, function(entries, err, limited)
+  tree.stamp(path, function(stamp)
     if view.cache[path] ~= result then return end
-    result.loading, result.entries, result.error, result.limited = false, entries, err, limited
-    if visible(view) then render(view) end
+    result.stamp = stamp
+    tree.read(path, function(entries, err, limited)
+      if view.cache[path] ~= result then return end
+      result.loading, result.entries, result.error, result.limited = false, entries, err, limited
+      if visible(view) then render(view) end
+    end)
   end)
   return result
 end
@@ -140,6 +145,7 @@ render = function(view)
     selections[win] = { saved = saved, path = wanted or (entry and (entry.path or entry.parent)) or view.root }
   end
   local rows = { { label = header(view), highlight = "Title" } }
+  local directories = {}
   local loading = false
   local function add(node, depth)
     if #rows >= MAX_ROWS then return end
@@ -153,6 +159,7 @@ render = function(view)
       highlight = directory and "Directory" or node.link and "Special" or nil }
     rows[#rows + 1] = row
     if not directory or not view.expanded[node.path] then return end
+    directories[#directories + 1] = node.path
     local result = children(view, node.path)
     local function message(text)
       if #rows < MAX_ROWS then
@@ -166,7 +173,6 @@ render = function(view)
       for _, child in ipairs(result.entries) do
         if #rows >= MAX_ROWS then break end
         if view.hidden or not child.hidden then
-          child.parent = node.path
           add(child, depth + 1)
           shown = shown + 1
         end
@@ -186,7 +192,10 @@ render = function(view)
   vim.bo[view.buf].modifiable = true
   api.nvim_buf_set_lines(view.buf, 0, -1, false, text)
   vim.bo[view.buf].modifiable = false
-  view.positions = positions
+  view.positions, view.directories = positions, directories
+  for path in pairs(view.cache) do
+    if not positions[path] or not view.expanded[path] then view.cache[path] = nil end
+  end
   decorate(view)
   appearance.current(view, options.follow.highlight_current)
   view.pending = {}
@@ -196,7 +205,7 @@ render = function(view)
       wanted = vim.fs.dirname(wanted)
     end
     local row = positions[wanted] or 2
-    if loading and not positions[selections[win].path] then
+    if not positions[selections[win].path] and (loading or selections[win].path == view.current) then
       view.pending[win] = { path = selections[win].path, row = row }
     end
     if row >= saved.topline and row < saved.topline + api.nvim_win_get_height(win) then
@@ -614,7 +623,10 @@ local function separate_tab(view, win, tab)
   local copy = create_view(view.root, view)
   copy.editor_options = view.editor_options
   for path, result in pairs(view.cache) do
-    if not result.loading then copy.cache[path] = vim.tbl_extend("force", {}, result) end
+    if not result.loading then
+      copy.cache[path] = vim.tbl_extend("force", {}, result)
+      copy.cache[path].checking = nil
+    end
   end
   local entry = view.rows[api.nvim_win_get_cursor(win)[1]]
   if entry then copy.pending[win] = { path = entry.path or entry.parent or view.root } end
@@ -663,6 +675,7 @@ function M.open(opts)
     for name, value in pairs(tree_options) do vim.wo[win][name] = value end
     refresh_git(view)
     start_poll()
+    watch.start(current_view, render)
     reveal(view, win, filename, true)
   end)
   if not ok then
@@ -790,6 +803,7 @@ function M.setup(opts)
     if view then
       if view.git then git.cancel(view.git) end
       views[event.buf], view.cache = nil, {}
+      if not next(views) then watch.stop() end
       if not next(views) and poll then poll:stop(); poll:close(); poll = nil end
     end
   end })
@@ -800,6 +814,7 @@ function M.setup(opts)
   end })
   require("config.theme").on_change(group, appearance.highlights)
   api.nvim_create_autocmd("VimLeavePre", { group = group, callback = function()
+    watch.stop()
     if poll then poll:stop(); poll:close(); poll = nil end
     for _, view in pairs(views) do if view.git then git.cancel(view.git) end end
   end })

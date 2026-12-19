@@ -17,6 +17,16 @@ function M.is_cycle(root, path)
   return false
 end
 
+function M.stamp(path, callback)
+  local function done(err, stat)
+    local value = stat and table.concat({ stat.dev, stat.ino, stat.mtime.sec, stat.mtime.nsec,
+      stat.ctime.sec, stat.ctime.nsec }, "/") or err
+    vim.schedule(function() callback(value) end)
+  end
+  local request, err = uv.fs_stat(path, done)
+  if not request then done(err) end
+end
+
 function M.read(path, callback)
   local request, start_error = uv.fs_scandir(path, function(err, handle)
     local entries, limited = {}, false
@@ -32,7 +42,7 @@ function M.read(path, callback)
             local stat = uv.fs_stat(full)
             kind = stat and stat.type or kind
           end
-          entries[#entries + 1] = { name = name, path = full, directory = kind == "directory",
+          entries[#entries + 1] = { name = name, path = full, parent = path, directory = kind == "directory",
             link = link, hidden = name:sub(1, 1) == "." }
         end
       end

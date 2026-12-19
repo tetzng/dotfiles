@@ -43,6 +43,11 @@ Press `?` for item details and available actions. Use `.` to toggle hidden files
 and `R` to refresh. Revealing a file respects the hidden-file toggle. Ignored
 files remain visible and Git marks reflect saved files.
 
+Explorer checks up to 16 expanded directories in the active tab every 700 ms
+for external creates and deletes. It reads directory listings when metadata
+changes and leaves editing buffers untouched. Large trees may take several
+checks to update. Press `R` for an immediate refresh.
+
 An open circle (○) marks a loaded file, including a hidden editor buffer.
 A filled circle (●) marks unsaved edits. These markers are independent of
 Git, so saving can change ● to ○ while the Git modification mark stays.
