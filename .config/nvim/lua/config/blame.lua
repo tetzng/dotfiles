@@ -1,5 +1,6 @@
 local M = {}
 local paths = require("config.paths")
+local lines = require("config.git.lines")
 local ns = vim.api.nvim_create_namespace("reader_git_blame")
 ---@type ReaderBlameOptions
 local options = require("config.preferences").initial("blame")
@@ -8,7 +9,7 @@ local generation, timer, job, target = 0, nil, nil, nil
 local state, attached = { reason = "Not initialized" }, {}
 local jobs = {}
 local redraw_pending = false
-local MAX_BYTES, MAX_LINES, MAX_OUTPUT = 1024 * 1024, 20000, 64 * 1024
+local MAX_OUTPUT = 64 * 1024
 
 local function valid(buf)
   return vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_is_loaded(buf)
@@ -80,26 +81,6 @@ local function unavailable(captured)
   local encoding = vim.bo[captured.buf].fileencoding
   if encoding ~= "" and encoding ~= "utf-8" then return "Unsupported encoding" end
   if vim.bo[captured.buf].fileformat == "mac" then return "Unsupported file format" end
-end
-
-local function contents(buf)
-  local count = vim.api.nvim_buf_line_count(buf)
-  if count > MAX_LINES or vim.api.nvim_buf_get_offset(buf, count) > MAX_BYTES then
-    return nil, "Buffer too large"
-  end
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  for _, line in ipairs(lines) do
-    if line:find("\0", 1, true) then return nil, "Binary content" end
-  end
-  local newline = vim.bo[buf].fileformat == "dos" and "\r\n" or "\n"
-  local empty = #lines == 1 and lines[1] == ""
-    and vim.api.nvim_buf_call(buf, function() return vim.fn.wordcount().bytes == 0 end)
-  if empty then return nil, "Empty file" end
-  local text = table.concat(lines, newline)
-  if vim.bo[buf].endofline then text = text .. newline end
-  if vim.bo[buf].bomb then text = "\239\187\191" .. text end
-  if #text > MAX_BYTES then return nil, "Buffer too large" end
-  return text
 end
 
 local function run(token, captured, cwd, args, input, callback, output_limit, large_reason)
@@ -178,39 +159,6 @@ local function attribution(output)
     text = "  " .. author .. " · " .. date .. " · " .. summary })
 end
 
-local function head_line(blob, text, captured)
-  if blob:find("\0", 1, true) then return nil, "Binary content" end
-  if vim.bo[captured.buf].fileformat == "dos" then
-    blob, text = blob:gsub("\r\n", "\n"), text:gsub("\r\n", "\n")
-  end
-  local function lines(value)
-    local result = vim.split(value, "\n", { plain = true })
-    if value:sub(-1) == "\n" then result[#result] = nil end
-    return result
-  end
-  local before, after = lines(blob), lines(text)
-  if #before > MAX_LINES then return nil, "HEAD file too large" end
-  local success, hunks = pcall(vim.text.diff, blob, text, { result_type = "indices", algorithm = "histogram" })
-  if not success then return nil, "Line mapping unavailable" end
-  local row, mapped = captured.row, captured.row
-  for _, hunk in ipairs(hunks) do
-    local _, old_count, start, count = unpack(hunk)
-    if count > 0 and row >= start and row < start + count then return nil, "Uncommitted line" end
-    if (count == 0 and row > start) or (count > 0 and row >= start + count) then
-      mapped = mapped + old_count - count
-    end
-  end
-  if before[mapped] ~= after[row] then return nil, "Line mapping unavailable" end
-  if #hunks > 0 then
-    for _, list in ipairs({ before, after }) do
-      local matches = 0
-      for _, line in ipairs(list) do if line == after[row] then matches = matches + 1 end end
-      if matches > 1 then return nil, "Ambiguous line" end
-    end
-  end
-  return mapped
-end
-
 local function inspect_head(token, captured, root, relative, text)
   run(token, captured, root, { "rev-parse", "--verify", "HEAD^{commit}" }, nil, function(commit_code, output)
     local commit = output:match("^(%x+)\n$")
@@ -222,7 +170,7 @@ local function inspect_head(token, captured, root, relative, text)
       if mode ~= "100644" and mode ~= "100755" then suppress("Not a regular HEAD file"); return end
       run(token, captured, root, { "cat-file", "blob", oid }, nil, function(blob_code, blob)
         if blob_code ~= 0 then suppress("Blame unavailable"); return end
-        local row, why = head_line(blob, text, captured)
+        local row, why = lines.head_line(blob, text, captured)
         if not row then suppress(why); return end
         -- An explicit commit avoids Git's working-tree conversion path entirely.
         -- --contents invokes clean/process filters even with --no-textconv.
@@ -230,17 +178,9 @@ local function inspect_head(token, captured, root, relative, text)
           tostring(row) .. "," .. tostring(row), commit, "--", relative }, nil, function(blame_code, blame_output)
             if blame_code ~= 0 then suppress("Blame unavailable") else attribution(blame_output) end
           end)
-      end, MAX_BYTES, "HEAD file too large")
+      end, lines.max_bytes, "HEAD file too large")
     end)
   end)
-end
-
-local function conversion_reason(output, relative)
-  local fields = vim.split(output, "\0", { plain = true })
-  if #fields ~= 7 or fields[7] ~= "" or fields[1] ~= relative or fields[2] ~= "filter"
-    or fields[4] ~= relative or fields[5] ~= "working-tree-encoding" then return "Git attributes unavailable" end
-  if fields[3] ~= "unspecified" and fields[3] ~= "unset" then return "Git filter configured" end
-  if fields[6] ~= "unspecified" and fields[6] ~= "unset" then return "Git encoding conversion" end
 end
 
 local function refresh(token, captured)
@@ -248,7 +188,7 @@ local function refresh(token, captured)
   local blocked = unavailable(captured)
   if blocked then suppress(blocked); return end
   if vim.fn.executable("git") ~= 1 then suppress("Git unavailable"); return end
-  local text, why = contents(captured.buf)
+  local text, why = lines.contents(captured.buf)
   if not text then suppress(why); return end
   local directory = vim.uv.fs_realpath(vim.fs.dirname(captured.name))
   if not directory then suppress("Directory unavailable"); return end
@@ -271,7 +211,7 @@ local function refresh(token, captured)
       run(token, captured, root, { "check-attr", "-z", "filter", "working-tree-encoding", "--", relative }, nil,
         function(attribute_code, attributes)
           if attribute_code ~= 0 then suppress("Git attributes unavailable"); return end
-          local why = conversion_reason(attributes, relative)
+          local why = lines.conversion_reason(attributes, relative)
           if why then suppress(why) else inspect_head(token, captured, root, relative, text) end
         end)
     end)
