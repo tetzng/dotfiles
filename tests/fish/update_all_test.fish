@@ -16,8 +16,8 @@ set -g __test_stderr
 function __test_record
     set -l call (string join ' ' -- $argv)
     set -ga __test_calls "$call"
-    if set -q __interrupt_call; and test (count $__test_calls) -eq $__interrupt_call
-        return 130
+    if set -q __inventory_call; and test (count $__test_calls) -eq $__inventory_call
+        return $__inventory_status
     end
 
     if test "$call" = "$__test_output_call"
@@ -517,12 +517,35 @@ end
 
 for position in 1 4
     __test_reset
-    set -g __interrupt_call $position
+    set -g __inventory_status 130
+    set -g __inventory_call $position
     update_all --versions --only brew --only rustup >/dev/null 2>&1
     set -l result $status
-    set -e __interrupt_call
+    set -e __inventory_call
     __test_equal "inventory interrupt $position preserves status" $result 130
     __test_equal "inventory interrupt $position stops updates" (count $__test_calls) $position
+end
+
+for position in 1 4
+    __test_reset
+    set -g __inventory_status 7
+    set -g __inventory_call $position
+    update_all --versions --fail-fast --only brew --only rustup >/dev/null 2>&1
+    set -l result $status
+    set -e __inventory_call
+    __test_equal "failed inventory $position preserves status" $result 7
+    __test_equal "failed inventory $position halts a fail-fast run" (count $__test_calls) $position
+end
+
+begin
+    __test_reset
+    set -g __test_failure 'brew list --versions'
+    set -g __test_failure_status 7
+    set -g __test_second_failure 'brew upgrade'
+    set -g __test_second_failure_status 9
+    set -l output (update_all --versions --only brew --only rustup 2>&1 | string collect)
+    __test_contains 'updater failure has priority over failed inventory' "$output" 'Homebrew (exit 9)'
+    __test_contains 'other sections still run' "$output" 'Rust toolchain'
 end
 
 if test $__test_failures -gt 0

@@ -254,17 +254,28 @@ function update_all --description "Update some common tools and packages"
             $updater $mode $cleanup
             continue
         else
+            set -l before 0
             if set -q _flag_versions; and test "$section" != completions
                 echo Before
                 __update_all_versions $section
-                test $status -eq 130; and return 130
+                set before $status
+                test $before -eq 130; and return 130
             end
-            $updater $verbose $cleanup
-            set section_status $status
-            if set -q _flag_versions; and test "$section" != completions; and test $section_status -ne 130
-                echo After
-                __update_all_versions $section
-                test $status -eq 130; and return 130
+            if test $before -ne 0; and set -q _flag_fail_fast
+                set section_status $before
+            else
+                $updater $verbose $cleanup
+                set section_status $status
+                if set -q _flag_versions; and test "$section" != completions; and test $section_status -ne 130
+                    echo After
+                    __update_all_versions $section
+                    set -l after $status
+                    test $after -eq 130; and return 130
+                    if test $section_status -eq 0
+                        set section_status $before
+                        test $before -eq 0; and set section_status $after
+                    end
+                end
             end
         end
 
