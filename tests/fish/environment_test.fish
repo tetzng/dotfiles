@@ -44,5 +44,22 @@ for scenario in xdg default override
         end
     end
 end
+if test -x /opt/homebrew/bin/brew
+    env HOME="$home" XDG_CONFIG_HOME="$sandbox/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$sandbox/cache" \
+        TERM=xterm-256color HOMEBREW_PREFIX=/opt/homebrew HOMEBREW_CELLAR=/opt/homebrew/Cellar \
+        HOMEBREW_REPOSITORY=/opt/homebrew INFOPATH="/opt/homebrew/share/info:/other:" MANPATH=/custom/man \
+        PATH="/usr/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/bin" \
+        (status fish-path) --no-config -ic '
+        source "$XDG_CONFIG_HOME/fish/config.fish"
+        test (string join : -- $INFOPATH) = "/opt/homebrew/share/info:/other:"; or exit 1
+        test "$MANPATH" = ":/custom/man"; or exit 1
+        set -l brew_index (contains -i -- /opt/homebrew/bin $PATH); or exit 1
+        test $brew_index -lt (contains -i -- /usr/bin $PATH); or exit 1
+        test $brew_index -gt (contains -i -- "$HOME/.local/bin" $PATH); or exit 1
+    '; or begin
+        echo "Nested fish did not preserve the Homebrew environment" >&2
+        exit 1
+    end
+end
 command rm -rf -- "$sandbox"
 echo 'fish and zsh agree on editor defaults and preferred and fallback paths'
