@@ -115,6 +115,9 @@ edit files elsewhere. Use `:Explorer {directory}` to choose a root directly.
 | `g.` / `-` | Use the selected directory as root / move the root up |
 | `P` | Pin or unpin the root |
 | Space ca / Space cr / Space cn | Copy absolute path / path relative to root / basename |
+| gC / gI | Show only Git changes / hide ignored paths. Repeat to restore the previous view. |
+| g/ | Filter filenames by literal text. Directories stay navigable. Clear the input to reset. |
+| Space p | Preview up to 32 KiB of saved text. Move the cursor or press Space p again to close. |
 
 Path copies use the current text register and leave the file clipboard intact.
 `a` / `A` creates a file / directory, `r` renames, `m` moves, and `y` / `x` / `p`
