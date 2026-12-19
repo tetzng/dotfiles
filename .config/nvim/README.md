@@ -132,6 +132,11 @@ with disk. It compares decoded text and skips large buffers and files over 1 MiB
 are limited to 8 MiB each. Both preview commands open a read-only split.
 Use `q` or Esc to close it. Neither command writes the source file.
 
+The statusline shows a repository-relative path when possible, plus the
+line, column and progress through the buffer. It highlights read-only files
+and macro recording. Non-UTF-8 encodings, CRLF endings and large buffer sizes
+appear when relevant. Narrow windows favor the filename and unsaved state.
+
 ## Explorer
 
 Space e opens the tree and focuses the current file. Space E reveals it again.
