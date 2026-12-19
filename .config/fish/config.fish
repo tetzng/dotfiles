@@ -2,6 +2,9 @@ set -q XDG_CONFIG_HOME; or set -gx XDG_CONFIG_HOME $HOME/.config
 set -q XDG_DATA_HOME; or set -gx XDG_DATA_HOME $HOME/.local/share
 set -q XDG_CACHE_HOME; or set -gx XDG_CACHE_HOME $HOME/.cache
 
+set -gx EDITOR nvim
+set -gx VISUAL nvim
+
 if not status is-interactive
     return 0
 end
@@ -15,8 +18,8 @@ set -g fish_greeting
 
 set -g fish_key_bindings fish_hybrid_key_bindings
 
-if test -f $HOME/.config/fish/secrets.fish
-    source $HOME/.config/fish/secrets.fish
+if test -f "$XDG_CONFIG_HOME/fish/secrets.fish"
+    source "$XDG_CONFIG_HOME/fish/secrets.fish"
 end
 
 # Homebrew
