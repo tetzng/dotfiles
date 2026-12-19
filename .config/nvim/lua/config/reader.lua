@@ -16,3 +16,7 @@ register("GitPermalink", "gy", "Copy a GitHub link to committed lines", function
 end, { range = true })
 vim.keymap.set("x", "<leader>gy", ":<C-u>'<,'>GitPermalink<CR>",
   { silent = true, desc = "Copy a GitHub link to selected lines" })
+
+register("MarkdownHeadings", "mt", "Jump to a Markdown heading", function() require("config.document").headings() end)
+register("MarkdownOpen", "mo", "Open a project-local Markdown link", function() require("config.document").open_link() end)
+register("ReaderSymbols", "fs", "Jump to a definition in this buffer", function() require("config.document").symbols() end)

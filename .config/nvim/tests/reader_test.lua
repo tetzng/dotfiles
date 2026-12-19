@@ -305,6 +305,199 @@ test("shifted lines map to HEAD and selections crossing changes are refused", fu
   change(saved, 1)
 end)
 
+test("Markdown decoration tolerates a missing document parser", function()
+  local temp = api.nvim_create_buf(true, false)
+  api.nvim_set_current_buf(temp)
+  assert(vim.treesitter.language.add("markdown_inline"))
+  local rtp = vim.o.runtimepath
+  vim.o.runtimepath = vim.fn.stdpath("config")
+  vim.bo.filetype = "markdown"
+  local suppressed = vim.wait(1000, function()
+    return vim.b.reader_markdown and vim.b.reader_markdown.reason == "Bundled Markdown parsers are unavailable"
+  end, 10)
+  vim.o.runtimepath = rtp
+  api.nvim_buf_delete(temp, { force = true })
+  assert(suppressed, "Markdown did not report the missing parser")
+end)
+
+local doc, target = root .. "/docs/index.md", root .. "/file $USER # %.md"
+local document = {
+  "# First ##", "", "~~~markdown", "# Inside fence", "[fake](inside.md)", "~~~",
+  "", "Setext title", "---", "", "## Last", "", "[one](inside.md) [two](../file%20$USER%20%23%20%25.md#next-step)",
+  "[angle](<../file $USER %23 %25.md> \"Title\")", "`[not a link](inside.md)`", "[anchor](#last)",
+  "[escape](../../outside)", "[link](escape)", "[remote](https://example.invalid)", "[file](file://" .. base .. "/outside)",
+  "[missing](missing.md)", "[encoded](%2e%2e/%2E%2E/outside)", "[absolute](" .. base .. "/outside)", "[alias](alias/return.md)",
+}
+write(doc, table.concat(document, "\n") .. "\n")
+write(root .. "/docs/inside.md", "inside\n")
+write(target, "# Start\n\n## Next step\n")
+assert(vim.uv.fs_symlink(base .. "/outside", root .. "/docs/escape"))
+assert(vim.uv.fs_symlink(base, root .. "/docs/alias"))
+assert(vim.uv.fs_symlink(target, base .. "/return.md"))
+local source = edit(doc)
+
+test("document commands load only on use", function()
+  assert(not package.loaded["config.document"])
+  for _, cmd in ipairs({ "MarkdownHeadings", "MarkdownOpen", "ReaderSymbols" }) do
+    assert(vim.fn.exists(":" .. cmd) == 2, cmd)
+  end
+end)
+if vim.fn.exists(":MarkdownHeadings") ~= 2 then vim.cmd("cquit 1"); return end
+
+local function pick(keys, index)
+  local labels = {}
+  select_item(function(items, format)
+    for i, item in ipairs(items) do labels[i] = format(item) end
+    return items[index]
+  end)
+  key(keys)
+  assert(#labels > 0, notice or "empty picker")
+  return labels
+end
+
+test("Markdown headings include Setext titles and exclude fenced Markdown", function()
+  local labels = pick("<Space>mt", 2)
+  assert(#labels == 3 and labels[1]:find("First", 1, true) and labels[2]:find("Setext title", 1, true), vim.inspect(labels))
+  assert(api.nvim_win_get_cursor(0)[1] == 8)
+  assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, true), document))
+end)
+
+test("a stale picker cannot move a different buffer", function()
+  local callback
+  vim.ui.select = function(items, _, respond) callback = function() respond(items[2]) end end
+  vim.cmd.MarkdownHeadings()
+  local other = edit(path, 3)
+  callback()
+  assert(api.nvim_get_current_buf() == other and api.nvim_win_get_cursor(0)[1] == 3)
+end)
+
+test("only the link under the cursor opens, with encoded paths and a fragment", function()
+  edit(doc, 13)
+  api.nvim_win_set_cursor(0, { 13, 20 })
+  key("<Space>mo")
+  assert(api.nvim_buf_get_name(0) == target, notice)
+  assert(api.nvim_win_get_cursor(0)[1] == 3)
+  edit(doc, 14)
+  vim.cmd.MarkdownOpen()
+  assert(api.nvim_buf_get_name(0) == target, notice)
+  edit(doc, 16)
+  vim.cmd.MarkdownOpen()
+  assert(api.nvim_get_current_buf() == source and api.nvim_win_get_cursor(0)[1] == 11, notice)
+end)
+
+test("fenced and inline code do not open links", function()
+  for _, row in ipairs({ 5, 15 }) do
+    notice = nil
+    edit(doc, row)
+    api.nvim_win_set_cursor(0, { row, 3 })
+    vim.cmd.MarkdownOpen()
+    assert(api.nvim_get_current_buf() == source and notice, row)
+  end
+end)
+
+test("links stay in the project even through encoded parents and symlinks", function()
+  for row = 17, #document do
+    notice = nil
+    edit(doc, row)
+    vim.cmd.MarkdownOpen()
+    assert(api.nvim_get_current_buf() == source and notice, document[row])
+  end
+end)
+
+test("opening a link preserves unsaved edits", function()
+  edit(doc, 13)
+  api.nvim_buf_set_lines(source, -1, -1, true, { "# New unsaved title" })
+  assert(#pick("<Space>mt", 4) == 4)
+  assert(api.nvim_win_get_cursor(0)[1] == #document + 1)
+  api.nvim_win_set_cursor(0, { 13, 0 })
+  key("<Space>mo")
+  assert(api.nvim_buf_get_name(0) == root .. "/docs/inside.md", notice)
+  assert(vim.bo[source].modified and not read(doc):find("unsaved", 1, true))
+end)
+
+test("Lua symbols include declarations and methods but omit calls and comments", function()
+  local file = root .. "/symbols.lua"
+  write(file, table.concat({ "local function first() end", "function T:name() end", "function T.run() end",
+    "local assigned = function() end", "-- function commented() end", "first()", "" }, "\n"))
+  edit(file)
+  local labels = pick("<Space>fs", 2)
+  assert(#labels == 4 and labels[2]:find("T:name", 1, true) and labels[4]:find("assigned", 1, true), vim.inspect(labels))
+  assert(api.nvim_win_get_cursor(0)[1] == 2)
+end)
+
+test("C symbols include structure and pointer-returning function definitions", function()
+  local file = root .. "/symbols.c"
+  write(file, "struct Named { int x; };\nint prototype(void);\nchar *create(void) { return 0; }\n")
+  edit(file)
+  local labels = pick("<Space>fs", 2)
+  assert(#labels == 2 and labels[1]:find("Named", 1, true) and labels[2]:find("create", 1, true), vim.inspect(labels))
+  assert(api.nvim_win_get_cursor(0)[1] == 3)
+end)
+
+test("Vim script symbols omit calls and keep function declarations", function()
+  local file = root .. "/symbols.vim"
+  write(file, "function! ShowMessage()\n  echo 'hello'\nendfunction\ncall ShowMessage()\n")
+  edit(file)
+  local labels = pick("<Space>fs", 1)
+  assert(#labels == 1 and labels[1]:find("ShowMessage", 1, true), vim.inspect(labels))
+  assert(api.nvim_win_get_cursor(0)[1] == 1)
+end)
+
+test("missing parsers and oversized buffers preserve explicit editing and saving", function()
+  local file = root .. "/ordinary.unknown"
+  write(file, "initial\n")
+  edit(file)
+  vim.bo.filetype = "reader_no_parser"
+  key("<Space>fs")
+  assert(notice and notice:find("parser", 1, true), notice)
+  api.nvim_buf_set_lines(0, 0, -1, true, { "edited" })
+  assert(read(file) == "initial\n" and vim.bo.modified)
+  vim.cmd.write()
+  assert(read(file) == "edited\n")
+  notice = nil
+  vim.bo.filetype = "lua"
+  api.nvim_buf_set_lines(0, 0, -1, true, { string.rep("x", 1024 * 1024 + 1) })
+  vim.cmd.ReaderSymbols()
+  assert(notice and notice:find("too large", 1, true) and vim.bo.modified)
+end)
+
+test("attached Neovim selects headings and historical versions with the built-in picker", function()
+  local child = vim.fn.jobstart({ vim.v.progpath, "--embed", "-n", "-i", "NONE", doc }, { rpc = true })
+  assert(child > 0)
+  local pid = vim.fn.jobpid(child)
+  local function request(method, ...) return vim.rpcrequest(child, method, ...) end
+  local function lua(code, ...) return request("nvim_exec_lua", code, { ... }) end
+  local function wait(code)
+    assert(vim.wait(4000, function()
+      return not request("nvim_get_mode").blocking and lua(code) == true
+    end, 10), code)
+  end
+  local function choose(keys, index)
+    request("nvim_input", keys)
+    assert(vim.wait(3000, function()
+      local mode = request("nvim_get_mode")
+      return mode.blocking or mode.mode == "c"
+    end, 10), "picker missing for " .. keys)
+    request("nvim_input", index .. "<CR>")
+  end
+  local ok, err = pcall(function()
+    request("nvim_ui_attach", 110, 35, { rgb = true })
+    wait("return vim.v.vim_did_enter == 1 and vim.bo.filetype == 'markdown'")
+    choose("<Space>mt", 2)
+    wait("return vim.api.nvim_win_get_cursor(0)[1] == 8")
+    lua([[local b = vim.fn.bufadd(...); vim.fn.bufload(b); vim.api.nvim_set_current_buf(b)]], path)
+    choose("<Space>gh", 3)
+    wait("return vim.bo.readonly and vim.api.nvim_buf_get_lines(0, 1, 2, true)[1] == 'second'")
+    request("nvim_input", "q")
+    wait("return vim.bo.buftype == '' and vim.bo.modifiable")
+    local history = lua("return vim.api.nvim_exec2('messages', {output=true}).output")
+    assert(not history:find("stack traceback", 1, true), history)
+  end)
+  pcall(vim.rpcnotify, child, "nvim_command", "qa!")
+  if vim.fn.jobwait({ child }, 1000)[1] == -1 then pcall(vim.uv.kill, pid, 9) end
+  assert(ok, err)
+end)
+
 if failures > 0 then vim.cmd("cquit 1") end
 print(tostring(passed) .. " reader tests passed")
 vim.cmd("qa!")
