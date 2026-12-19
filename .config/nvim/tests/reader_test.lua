@@ -515,6 +515,60 @@ test("Lua symbols include declarations and methods but omit calls and comments",
   assert(api.nvim_win_get_cursor(0)[1] == 2)
 end)
 
+test("scope view follows nested Lua declarations and restores local options", function()
+  local file = root .. "/src/scope %var.lua"
+  write(file, "local function outer()\n  local function nested()\n    return 42\n  end\n  return nested()\nend\n")
+  edit(file, 3)
+  local old_bar, old_list, old_chars = vim.wo.winbar, vim.wo.list, vim.wo.listchars
+  vim.cmd.ScopeToggle()
+  local function header()
+    return api.nvim_eval_statusline(vim.wo.winbar, { use_winbar = true }).str
+  end
+  assert(header():find("scope %var.lua", 1, true) and header():find("outer", 1, true) and header():find("nested", 1, true), header())
+  assert(vim.wo.list and vim.wo.listchars:find("leadmultispace", 1, true))
+  api.nvim_win_set_cursor(0, { 5, 0 })
+  api.nvim_exec_autocmds("CursorMoved", {})
+  assert(header():find("outer", 1, true) and not header():find("nested", 1, true), header())
+  vim.cmd.ScopeToggle()
+  assert(vim.wo.winbar == old_bar and vim.wo.list == old_list and vim.wo.listchars == old_chars)
+  vim.cmd.ScopeToggle()
+  edit(root .. "/symbols.lua")
+  assert(vim.wo.winbar == old_bar and vim.wo.listchars == old_chars and not vim.bo.modified)
+  vim.cmd.ScopeToggle()
+  vim.cmd.vsplit()
+  local copied = vim.wo.winbar ~= old_bar or vim.wo.listchars ~= old_chars
+  vim.cmd.close()
+  assert(not copied and vim.wo.winbar == old_bar and vim.wo.listchars == old_chars, "scope leaked to a split")
+end)
+
+test("indent guides remain valid when box drawing characters use two cells", function()
+  edit(root .. "/symbols.lua")
+  local previous = vim.fn.getcellwidths()
+  vim.fn.setcellwidths({ { 0x2502, 0x2502, 2 } })
+  local ok, err = pcall(vim.cmd.ScopeToggle)
+  local shown = vim.wo.listchars:find("leadmultispace:|", 1, true)
+  vim.fn.setcellwidths(previous)
+  vim.cmd.ScopeToggle()
+  assert(ok and shown, err or vim.wo.listchars)
+end)
+
+test("whitespace cues skip insert mode and leave the buffer untouched", function()
+  local file = root .. "/white.txt"
+  write(file, "text  \nspace　here\n")
+  edit(file)
+  local function active()
+    return vim.iter(vim.fn.getmatches()):any(function(item) return item.group == "ReaderWhitespace" end)
+  end
+  vim.cmd.WhitespaceToggle()
+  assert(active())
+  local during
+  api.nvim_create_autocmd("ModeChanged", { once = true, pattern = "n:i", callback = function() during = active() end })
+  key("i<C-C>")
+  assert(during == false and active())
+  vim.cmd.WhitespaceToggle()
+  assert(not active() and not vim.bo.modified)
+end)
+
 test("C symbols include structure and pointer-returning function definitions", function()
   local file = root .. "/symbols.c"
   write(file, "struct Named { int x; };\nint prototype(void);\nchar *create(void) { return 0; }\n")
@@ -538,6 +592,10 @@ test("missing parsers and oversized buffers preserve explicit editing and saving
   write(file, "initial\n")
   edit(file)
   vim.bo.filetype = "reader_no_parser"
+  local winbar = vim.wo.winbar
+  vim.cmd.ScopeToggle()
+  assert(notice and notice:find("parser", 1, true) and vim.wo.winbar == winbar)
+  notice = nil
   key("<Space>fs")
   assert(notice and notice:find("parser", 1, true), notice)
   api.nvim_buf_set_lines(0, 0, -1, true, { "edited" })

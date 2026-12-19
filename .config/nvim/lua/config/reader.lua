@@ -20,6 +20,9 @@ vim.keymap.set("x", "<leader>gy", ":<C-u>'<,'>GitPermalink<CR>",
 register("JjChanges", "jc", "Show local jj changes", function() require("config.git.views").jj(false) end)
 register("JjOperations", "jo", "Show local jj operations", function() require("config.git.views").jj(true) end)
 
+register("ScopeToggle", "us", "Toggle code scope and indentation guides", function() require("config.scope").toggle() end)
+register("WhitespaceToggle", "uw", "Toggle whitespace markers", function() require("config.scope").whitespace() end)
+
 register("MarkdownHeadings", "mt", "Jump to a Markdown heading", function() require("config.document").headings() end)
 register("MarkdownOpen", "mo", "Open a project-local Markdown link", function() require("config.document").open_link() end)
 register("ReaderSymbols", "fs", "Jump to a definition in this buffer", function() require("config.document").symbols() end)
