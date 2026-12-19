@@ -16,6 +16,9 @@ set -g __test_stderr
 function __test_record
     set -l call (string join ' ' -- $argv)
     set -ga __test_calls "$call"
+    if set -q __inventory_call; and test (count $__test_calls) -eq $__inventory_call
+        return $__inventory_status
+    end
 
     if test "$call" = "$__test_output_call"
         if test -n "$__test_stdout"
@@ -481,6 +484,68 @@ begin
     end
     __test_not_contains 'completion omits the retired pez section' \
         "$section_text" pez
+end
+
+begin
+    __test_reset
+    set -l plan (update_all --dry-run --cleanup --except tldr --except gh | string collect)
+    __test_equal 'preview does not execute commands' (count $__test_calls) 0
+    __test_contains 'preview includes requested cleanup' "$plan" 'brew cleanup'
+    __test_contains 'preview includes runtime upgrades' "$plan" 'upgrade --yes'
+    __test_not_contains 'preview excludes selected sections' "$plan" 'tldr --update'
+    __test_not_contains 'preview excludes multiple sections' "$plan" 'extension upgrade'
+    update_all --check >/dev/null
+    __test_equal 'checks available commands' $status 0
+    __test_equal 'check never updates' (count $__test_calls) 0
+
+    update_all --outdated >/dev/null
+    __test_equal 'queries supported sections without installing' (string join ' | ' -- $__test_calls) \
+        "brew outdated --verbose | rustup check | gh extension upgrade --all --dry-run | mise -C $HOME outdated"
+
+    __test_reset
+    update_all --only brew --versions >/dev/null
+    __test_equal 'inventory surrounds actual updates' (string join ' | ' -- $__test_calls) \
+        'brew list --versions | brew update | brew upgrade | brew list --versions'
+
+    __test_reset
+    for pair in '--only brew --except brew' '--except unknown' '--dry-run --versions' '--check --cleanup' '--outdated --dry-run'
+        update_all (string split ' ' -- "$pair") >/dev/null 2>&1
+        __test_equal "rejects $pair" $status 2
+    end
+    __test_equal 'invalid options never execute' (count $__test_calls) 0
+end
+
+for position in 1 4
+    __test_reset
+    set -g __inventory_status 130
+    set -g __inventory_call $position
+    update_all --versions --only brew --only rustup >/dev/null 2>&1
+    set -l result $status
+    set -e __inventory_call
+    __test_equal "inventory interrupt $position preserves status" $result 130
+    __test_equal "inventory interrupt $position stops updates" (count $__test_calls) $position
+end
+
+for position in 1 4
+    __test_reset
+    set -g __inventory_status 7
+    set -g __inventory_call $position
+    update_all --versions --fail-fast --only brew --only rustup >/dev/null 2>&1
+    set -l result $status
+    set -e __inventory_call
+    __test_equal "failed inventory $position preserves status" $result 7
+    __test_equal "failed inventory $position halts a fail-fast run" (count $__test_calls) $position
+end
+
+begin
+    __test_reset
+    set -g __test_failure 'brew list --versions'
+    set -g __test_failure_status 7
+    set -g __test_second_failure 'brew upgrade'
+    set -g __test_second_failure_status 9
+    set -l output (update_all --versions --only brew --only rustup 2>&1 | string collect)
+    __test_contains 'updater failure has priority over failed inventory' "$output" 'Homebrew (exit 9)'
+    __test_contains 'other sections still run' "$output" 'Rust toolchain'
 end
 
 if test $__test_failures -gt 0
