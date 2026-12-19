@@ -346,5 +346,31 @@ test("conflict navigation highlights the current buffer without changing search 
   assert(not vim.iter(vim.fn.getmatches()):any(function(item) return item.group == "ReaderConflict" end))
 end)
 
+test("Git polling skips inactive tabs and refreshes their splits on return", function()
+  local dir = base .. "/background"
+  write(dir .. "/one", "one\n")
+  write(dir .. "/two", "two\n")
+  write(dir .. "/three", "three\n")
+  git(dir, "init", "-b", "first")
+  git(dir, "add", "--", "one", "two", "three")
+  local first = edit(dir .. "/one")
+  vim.cmd.vsplit()
+  local second = edit(dir .. "/two")
+  counts(first, 0, 0, 0)
+  counts(second, 0, 0, 0)
+  vim.cmd.tabnew()
+  local active = edit(dir .. "/three")
+  counts(active, 0, 0, 0)
+  git(dir, "symbolic-ref", "HEAD", "refs/heads/second")
+  vim.api.nvim_exec_autocmds("FocusGained", {})
+  wait_for(function() return state(active).branch == "second" end, "active tab not refreshed")
+  vim.wait(250, function() return state(first).branch == "second" or state(second).branch == "second" end, 10)
+  local unchanged = state(first).branch == "first" and state(second).branch == "first"
+  vim.cmd.tabclose()
+  wait_for(function() return state(first).branch == "second" and state(second).branch == "second" end, "returned tab did not refresh")
+  vim.cmd.only()
+  assert(unchanged, "inactive tab refreshed in the background")
+end)
+
 print(("Git tests: %d passed, %d failed"):format(passed, failures))
 if failures > 0 then vim.cmd("cquit 1") else vim.cmd("qa!") end

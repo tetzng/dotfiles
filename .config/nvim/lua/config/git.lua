@@ -319,7 +319,7 @@ end
 
 local function visible()
   local seen = {}
-  for _, win in ipairs(vim.api.nvim_list_wins()) do
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     local buf = vim.api.nvim_win_get_buf(win)
     if not seen[buf] then
       seen[buf] = true
@@ -370,6 +370,9 @@ function M.setup(opts)
     group = group, callback = function(event) attach(event.buf) end,
   })
   vim.api.nvim_create_autocmd("FocusGained", { group = group, callback = visible })
+  vim.api.nvim_create_autocmd("TabEnter", { group = group, callback = function()
+    vim.schedule(function() if enabled then visible() end end)
+  end })
   vim.api.nvim_create_autocmd("BufWipeout", { group = group, callback = function(event)
     local s = states[event.buf]; if s then cancel(s); states[event.buf] = nil end
   end })

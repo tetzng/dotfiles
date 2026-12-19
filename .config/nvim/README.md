@@ -201,6 +201,8 @@ Moves and trash operations require the same filesystem.
 Signs and Space gp compare the current buffer with the index, including unsaved
 edits. Space gd compares the index with the file on disk. `:GitDiff {ref}`
 accepts a local branch, tag, or commit. Space gs compares HEAD with the index.
+Periodic and focus-triggered Git sign refreshes cover the active tab.
+Returning to a tab refreshes its visible buffers, including other splits.
 
 Space gh lists up to 100 commits and follows renames detected by Git.
 Space gb works on saved, attributable lines, even with inline blame disabled.
