@@ -17,6 +17,8 @@ prepend_keymap = [
   { on = [",", "C"], run = ["sort btime --reverse=yes", "linemode btime"], desc = "Sort by creation time (reverse)" },
   { on = ["g", "t"], run = "cd /tmp", desc = "Go to the temporary directory" },
   { on = ["g", "D"], run = "cd ~/Desktop", desc = "Go to the desktop" },
+  { on = ["g", "G"], run = "plugin git-status", desc = "Show or refresh Git status" },
+  { on = ["g", "N"], run = "plugin git-status -- hide", desc = "Hide line information" },
   { on = ["g", "p"], run = "cd ~/dev", desc = "Go to development projects" },
   { on = ["g", "F"], run = "shell 'open .'", desc = "Open this directory in Finder", for = "macos" },
   { on = ["c", "r"], run = """shell 'sh "${XDG_CONFIG_HOME:-$HOME/.config}/yazi/copy-relative.sh" %s1'""", desc = "Copy the first path relative to its Git root", for = "macos" },
