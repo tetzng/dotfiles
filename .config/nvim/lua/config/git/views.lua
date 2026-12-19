@@ -80,6 +80,7 @@ end
 local function show(title, text, filetype)
   if text:find("\0", 1, true) then notify("Binary content"); return end
   local _, count = text:gsub("\n", "")
+  if text ~= "" and text:sub(-1) ~= "\n" then count = count + 1 end
   if count > lines.max_lines then notify("Git output too large"); return end
   local content = vim.split(text:gsub("\n$", ""), "\n", { plain = true })
   local buf = api.nvim_create_buf(false, true)
