@@ -3,7 +3,8 @@ local entries = require("config.search.entries")
 local paths = require("config.paths")
 local worker = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/search/worker.lua"
 local PRIVATE_DIR_MODE = tonumber("700", 8)
-local active
+local active, previous
+local titles = { files = "Files", grep = "Search", literal = "Literal" }
 
 local function notify(message)
   vim.notify(message, vim.log.levels.WARN, { title = "Search" })
@@ -88,8 +89,15 @@ local function finish(session, code)
   if file then result = file:read(8 * 1024 * 1024 + 4096) or ""; file:close() end
   cleanup(session)
   if code == 0 then
-    local action, choices = selected(result)
-    open_result(action, choices, session.root)
+    local query, records = result:match("^([^%z]*)%z(.*)$")
+    if not query then return end
+    if query ~= "" then
+      previous = { mode = session.mode, cwd = session.root, ignored = session.ignored, query = query }
+    end
+    if not vim.startswith(records, "esc\0") then
+      local action, choices = selected(records)
+      open_result(action, choices, session.root)
+    end
   elseif code ~= 1 and code ~= 130 then
     notify("Search UI exited (code " .. code .. "): " .. diagnostic)
   end
@@ -97,6 +105,8 @@ end
 
 local function start(mode, opts)
   opts = opts or {}
+  local query = opts.query or ""
+  if query:find("%z") or #query > 16384 then notify("Search needs text up to 16 KiB without NUL bytes."); return end
   local fzf, rg = vim.fn.exepath("fzf"), vim.fn.exepath("rg")
   if fzf == "" or rg == "" then notify("Search requires rg and fzf. Run :checkhealth config to check dependencies."); return end
   local config = dimensions()
@@ -110,33 +120,33 @@ local function start(mode, opts)
   root = vim.fs.normalize(vim.fn.fnamemodify(root, ":p"), { expand_env = false })
   if vim.fn.isdirectory(root) == 0 then notify("Search directory not found: " .. entries.display(root)); return end
   M.close()
-  local session = { temp = vim.fn.tempname(), root = root, origin = vim.api.nvim_get_current_win() }
+  local session = { temp = vim.fn.tempname(), root = root, origin = vim.api.nvim_get_current_win(),
+    mode = mode, ignored = opts.ignored }
   local created, err = vim.uv.fs_mkdir(session.temp, PRIVATE_DIR_MODE)
   if not created then notify("Could not create a temporary search directory: " .. tostring(err)); return end
   active = session
   local ok, failure = pcall(function()
-    config.title = " " .. (mode == "files" and "Files" or "Text search") .. (opts.ignored and " (include ignored)" or "") .. " "
+    config.title = " " .. titles[mode] .. (opts.ignored and " (include ignored)" or "") .. " "
     config.title_pos = "center"
     session.buf = vim.api.nvim_create_buf(false, true)
     session.win = vim.api.nvim_open_win(session.buf, true, config)
     vim.bo[session.buf].bufhidden = "wipe"
     vim.keymap.set("t", "<C-q>", "<C-q>", { buffer = session.buf, desc = "Send selected results to quickfix" })
     vim.keymap.set("n", "q", M.close, { buffer = session.buf, desc = "Close search" })
-    local source = 'exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" "$NVIM_SEARCH_MODE" "$NVIM_SEARCH_ROOT" "" "$NVIM_SEARCH_IGNORED"'
+    local source = 'exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" "$NVIM_SEARCH_MODE" "$NVIM_SEARCH_ROOT" "$NVIM_SEARCH_QUERY" "$NVIM_SEARCH_IGNORED"'
     local args = {
       "/bin/sh", "-c", 'umask 077; exec "$NVIM_SEARCH_FZF" "$@" > "$NVIM_SEARCH_RESULT"', "nvim-search",
       "--read0", "--print0", "--delimiter=\t", "--with-nth=4..", "--layout=reverse", "--border=none",
-      "--multi", "--expect=ctrl-v,ctrl-x,ctrl-t,ctrl-q", "--with-shell=/bin/sh -c",
-      "--prompt=" .. (mode == "files" and "Files> " or "Search> "),
+      "--multi", "--expect=ctrl-v,ctrl-x,ctrl-t,ctrl-q,esc", "--with-shell=/bin/sh -c",
+      "--prompt=" .. titles[mode] .. "> ", "--print-query", "--query=" .. query,
       "--header=" .. entries.display(root) .. "\nEnter:open  ^V:vsplit  ^X:split  ^T:tab  ^Q:quickfix\nTab:select  Alt-a:all  Alt-d:clear  ^/:preview  Esc:cancel",
       '--preview=exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" preview {1} {2}',
       "--preview-window=right,55%,border-left,<90(up,50%,border-bottom)",
       "--bind=ctrl-/:toggle-preview,alt-a:select-all,alt-d:deselect-all",
     }
-    if mode == "grep" then
+    if mode == "grep" or mode == "literal" then
       args[#args + 1] = "--disabled"
-      -- fzf quotes {q}; all paths are passed through environment variables, never shell source.
-      args[#args + 1] = '--bind=change:reload(sleep 0.12; exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" grep "$NVIM_SEARCH_ROOT" {q} "$NVIM_SEARCH_IGNORED")'
+      args[#args + 1] = '--bind=change:reload(sleep 0.12; exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" "$NVIM_SEARCH_MODE" "$NVIM_SEARCH_ROOT" {q} "$NVIM_SEARCH_IGNORED")'
     else
       args[#args + 1] = "--scheme=path"
     end
@@ -155,7 +165,7 @@ local function start(mode, opts)
     session.job = vim.fn.jobstart(args, { term = true, cwd = root,
       env = {
         NVIM_SEARCH_NVIM = vim.v.progpath, NVIM_SEARCH_WORKER = worker, NVIM_SEARCH_ROOT = root,
-        NVIM_SEARCH_MODE = mode, NVIM_SEARCH_IGNORED = opts.ignored and "1" or "0",
+        NVIM_SEARCH_MODE = mode, NVIM_SEARCH_QUERY = query, NVIM_SEARCH_IGNORED = opts.ignored and "1" or "0",
         NVIM_SEARCH_FZF = fzf, NVIM_SEARCH_RG = rg, NVIM_SEARCH_BAT = vim.fn.exepath("bat"),
         NVIM_SEARCH_RESULT = session.temp .. "/result", NVIM_LOG_FILE = session.temp .. "/worker.log",
         FZF_DEFAULT_COMMAND = source, FZF_DEFAULT_OPTS = "", FZF_DEFAULT_OPTS_FILE = "", SHELL = "/bin/sh",
@@ -170,5 +180,23 @@ end
 
 function M.files(opts) start("files", opts) end
 function M.grep(opts) start("grep", opts) end
+function M.literal(opts) start("literal", opts) end
+
+function M.word(visual)
+  local query
+  if visual then
+    query = table.concat(vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = vim.fn.mode() }), "\n")
+    vim.cmd.normal({ args = { "\27" }, bang = true })
+  else
+    query = vim.fn.expand("<cword>")
+  end
+  if query == "" then notify("No text to search."); return end
+  M.literal({ query = query })
+end
+
+function M.resume()
+  if not previous then notify("No previous search query."); return end
+  start(previous.mode, previous)
+end
 
 return M

@@ -48,7 +48,7 @@ local function preview(encoded, number)
 end
 
 local function source(mode, root, query, ignored)
-  if mode == "grep" and query == "" then return end
+  if mode ~= "files" and query == "" then return end
   local rg = vim.env.NVIM_SEARCH_RG or vim.fn.exepath("rg")
   if rg == "" then emit(entries.message("rg not found.")); return end
   local args = { rg, "--no-config", "--hidden", "--glob", "!**/.git", "--glob", "!**/.git/**", "--color=never" }
@@ -56,6 +56,8 @@ local function source(mode, root, query, ignored)
   if mode == "files" then
     vim.list_extend(args, { "--files", "--null", "--", "." })
   else
+    if mode == "literal" then args[#args + 1] = "--fixed-strings" end
+    if query:find("\n", 1, true) then args[#args + 1] = "--multiline" end
     vim.list_extend(args, { "--json", "--smart-case", "--", query, "." })
   end
 
@@ -130,7 +132,7 @@ end
 local ok, err = pcall(function()
   if arg[1] == "preview" then
     preview(arg[2], arg[3])
-  elseif arg[1] == "files" or arg[1] == "grep" then
+  elseif arg[1] == "files" or arg[1] == "grep" or arg[1] == "literal" then
     source(arg[1], arg[2], arg[3] or "", arg[4])
   else
     error("unknown search worker mode")

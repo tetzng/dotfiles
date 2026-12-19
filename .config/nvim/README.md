@@ -32,6 +32,19 @@ An optional directory argument changes the scope; `!` includes ignored files.
 In search, Enter opens a result, Tab selects multiple results, Ctrl-q sends
 results to quickfix, and Esc closes the window. Previews use saved file contents.
 
+## Search and navigation
+
+| Key or command | Action |
+| --- | --- |
+| Space ff / `:SearchGrep` | Search with a regular expression |
+| Space fF / `:SearchLiteral` | Search for literal text |
+| Space fw | Start a literal search with the current word or Visual selection |
+| Space fp | Reopen the last nonempty query with its original scope and mode |
+
+Both text searches use smart case. Edit the query in the picker to refine it.
+Enter and Esc keep the query for this Neovim session. Esc leaves the file and
+quickfix list unchanged.
+
 ## Explorer
 
 Space e opens the tree and focuses the current file. Space E reveals it again.

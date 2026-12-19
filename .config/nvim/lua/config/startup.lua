@@ -15,6 +15,7 @@ function M.setup()
 
   search_command("SearchFiles", "files")
   search_command("SearchGrep", "grep")
+  search_command("SearchLiteral", "literal")
 
   api.nvim_create_user_command("Explorer", function(command)
     local explorer = require("config.explorer")

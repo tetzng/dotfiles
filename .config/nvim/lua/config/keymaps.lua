@@ -2,6 +2,10 @@ vim.keymap.set("n", "j", "v:count == 0 ? 'gj' : 'j'", { expr = true, silent = tr
 vim.keymap.set("n", "k", "v:count == 0 ? 'gk' : 'k'", { expr = true, silent = true })
 vim.keymap.set("n", "<C-p>", "<Cmd>SearchFiles<CR>", { desc = "Find files with preview" })
 vim.keymap.set("n", "<leader>ff", "<Cmd>SearchGrep<CR>", { desc = "Search text with preview" })
+vim.keymap.set("n", "<leader>fF", "<Cmd>SearchLiteral<CR>", { desc = "Search literal text with preview" })
+vim.keymap.set("n", "<leader>fw", function() require("config.search").word() end, { desc = "Search current word literally" })
+vim.keymap.set("x", "<leader>fw", function() require("config.search").word(true) end, { desc = "Search selection literally" })
+vim.keymap.set("n", "<leader>fp", function() require("config.search").resume() end, { desc = "Resume previous query" })
 vim.keymap.set("n", "<leader>e", "<Cmd>Explorer<CR>", { desc = "Toggle file explorer" })
 vim.keymap.set("n", "<leader>E", "<Cmd>ExplorerReveal<CR>", { desc = "Reveal current file in explorer" })
 
