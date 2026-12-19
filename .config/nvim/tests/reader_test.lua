@@ -54,7 +54,11 @@ local function preview(trigger)
   assert(api.nvim_get_current_buf() == source)
   return result
 end
-vim.notify = function(message) notice = message end
+local exposed = false
+vim.notify = function(message)
+  notice = message
+  if message:find("fake-password", 1, true) then exposed = true end
+end
 vim.o.clipboard = ""
 local original = "first\nsecond\n" .. string.rep("middle\n", 10) .. "last\n"
 local committed = original:gsub("second", "committed")
@@ -208,6 +212,97 @@ test("oversized patches are rejected without opening a partial view", function()
   expect_notice("too large")
   write(path, saved)
   assert(api.nvim_get_current_buf() == buf)
+end)
+
+test("permalink commands cover normal and visual selection", function()
+  assert(vim.fn.exists(":GitPermalink") == 2)
+  for _, mode in ipairs({ "n", "x" }) do assert(vim.fn.maparg(" gy", mode) ~= "") end
+end)
+if vim.fn.exists(":GitPermalink") ~= 2 then vim.cmd("cquit 1"); return end
+
+local head = vim.trim(git("rev-parse", "HEAD"))
+local url = "https://github.com/read-it/Code_v.2/blob/" .. head
+  .. "/sub/-odd%20%23%20%25%3A%24HOME%3F%5B%5D%09%0A%E6%97%A5%E6%9C%AC.txt"
+local function link(keys, suffix)
+  vim.fn.setreg('"', "before", "v")
+  key(keys)
+  expect_notice(suffix and "Copied" or "")
+  assert(not exposed, "remote credentials appeared in a notification")
+  assert(vim.fn.getreg('"') == (suffix and (url .. suffix) or "before"), "unexpected register content")
+end
+test("missing origin reports an error without changing the register", function()
+  edit(path, 2)
+  link("<Space>gy")
+  assert(notice:find("origin", 1, true), notice)
+end)
+
+test("SSH links pin HEAD and encode the exact path bytes", function()
+  git("config", "remote.origin.url", "git@github.com:read-it/Code_v.2.git")
+  edit(path, 2)
+  link("<Space>gy", "#L2")
+end)
+
+test("a reverse visual selection copies a contiguous committed range", function()
+  git("config", "remote.origin.url", "ssh://git@github.com:22/read-it/Code_v.2.git")
+  edit(path, 4)
+  link("V2k<Space>gy", "#L2-L4")
+end)
+
+test("HTTPS credentials never appear in the copied URL or notifications", function()
+  git("config", "remote.origin.url", "https://user:fake-password@github.com/read-it/Code_v.2.git/")
+  edit(path, 2)
+  link("vj<Space>gy", "#L2-L3")
+end)
+
+test("foreign hosts and malformed GitHub remotes never produce links", function()
+  for _, bad in ipairs({ "https://github.com.evil.invalid/read-it/Code", "git@example.invalid:read-it/Code",
+    "https://fake-password@github.com/read-it/Code?token=fake-password", "https://github.com/read-it/.." }) do
+    notice = nil
+    git("config", "remote.origin.url", bad)
+    link("<Space>gy")
+    assert(notice:find("GitHub", 1, true))
+  end
+end)
+
+test("unsaved changes, uncommitted lines, and staged additions refuse links", function()
+  git("config", "remote.origin.url", "https://github.com/read-it/Code_v.2")
+  edit(path)
+  link("<Space>gy")
+  assert(notice:find("Uncommitted", 1, true))
+  notice = nil
+  api.nvim_buf_set_lines(buf, 0, 1, true, { "unsaved" })
+  link("<Space>gy")
+  assert(vim.bo.modified and notice:find("Unsaved", 1, true))
+  vim.cmd.edit({ bang = true })
+  notice = nil
+  edit(root .. "/added")
+  link("<Space>gy")
+  assert(notice:find("HEAD", 1, true))
+end)
+
+test("ambiguous selections in a changed file do not guess at line numbers", function()
+  edit(path, 3)
+  link("<Space>gy")
+  assert(notice:find("Ambiguous", 1, true))
+end)
+
+test("shifted lines map to HEAD and selections crossing changes are refused", function()
+  edit(path)
+  local function change(text, row)
+    notice = nil
+    write(path, text)
+    vim.cmd.edit({ bang = true })
+    api.nvim_win_set_cursor(0, { row, 0 })
+  end
+  change("inserted\n" .. committed, 3)
+  link("<Space>gy", "#L2")
+  change(committed:gsub("committed", "new"), 1)
+  link("V2j<Space>gy")
+  assert(notice:find("Uncommitted", 1, true))
+  change(committed:gsub("committed\n", ""), 1)
+  link("Vj<Space>gy")
+  assert(notice:find("Uncommitted", 1, true))
+  change(saved, 1)
 end)
 
 if failures > 0 then vim.cmd("cquit 1") end

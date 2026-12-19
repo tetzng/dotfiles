@@ -158,7 +158,7 @@ function M.history()
   end)
 end
 
-local function with_head_line(ctx, action)
+local function with_head_range(ctx, first, last, action)
   if vim.bo[ctx.buf].modified then notify("Unsaved changes"); return end
   local encoding = vim.bo[ctx.buf].fileencoding
   if vim.bo[ctx.buf].binary or vim.bo[ctx.buf].fileformat == "mac" or (encoding ~= "" and encoding ~= "utf-8") then
@@ -171,7 +171,7 @@ local function with_head_line(ctx, action)
       local oid = tree:match("^100%d%d%d blob (%x+)\t")
       if not oid then notify("Not a regular file in HEAD"); return end
       read(ctx, { "cat-file", "blob", oid }, "HEAD file unavailable", function(blob)
-        local row, why = lines.head_line(blob, text, ctx)
+        local row, why = lines.head_range(blob, text, ctx.buf, first, last)
         if not row then notify(why); return end
         action(commit, row)
       end)
@@ -181,7 +181,7 @@ end
 
 function M.blame()
   with_file(function(ctx)
-    with_head_line(ctx, function(commit, row)
+    with_head_range(ctx, ctx.row, ctx.row, function(commit, row)
       read(ctx, { "blame", "--line-porcelain", "--no-textconv", "-L", row .. "," .. row, commit, "--", ctx.path },
         "Blame unavailable", function(output)
           local oid = output:match("^(%x+) ")
@@ -190,6 +190,38 @@ function M.blame()
             "--format=commit %H%nAuthor: %an <%ae>%nDate: %aI%n%n%B", oid, "--" },
             "Commit unavailable", function(message) show("Blame commit", message, "git") end)
         end)
+    end)
+  end)
+end
+
+local function github_repository(remote)
+  remote = remote:gsub("\n$", "")
+  if remote:find("[%c%s?#\\]") then return end
+  local host, path = remote:match("^git@([^:]+):(.+)$")
+  if not host then
+    local scheme, authority, rest = remote:match("^(%a+)://([^/]+)/(.+)$")
+    if scheme ~= "https" and scheme ~= "ssh" then return end
+    host = authority:gsub("^[^@]+@", ""):gsub(scheme == "ssh" and ":22$" or ":443$", "")
+    path = rest
+  end
+  if host:lower() ~= "github.com" then return end
+  path = path:gsub("/$", ""):gsub("%.git$", "")
+  local owner, repo = path:match("^([%w%-]+)/([%w._%-]+)$")
+  if owner and repo ~= "." and repo ~= ".." then return owner .. "/" .. repo end
+end
+
+function M.permalink(first, last, register)
+  with_file(function(ctx)
+    with_head_range(ctx, first, last, function(commit, row)
+      read(ctx, { "config", "--get", "remote.origin.url" }, "Git origin unavailable", function(remote)
+        local repository = github_repository(remote)
+        if not repository then notify("GitHub origin unavailable"); return end
+        local path = ctx.path:gsub("[^%w._~/%-]", function(char) return ("%%%02X"):format(char:byte()) end)
+        local anchor = "#L" .. row .. (last > first and "-L" .. (row + last - first) or "")
+        local url = "https://github.com/" .. repository .. "/blob/" .. commit .. "/" .. path .. anchor
+        local ok, result = pcall(vim.fn.setreg, register, url, "v")
+        notify(ok and result == 0 and "Copied GitHub permalink" or "Could not copy GitHub permalink")
+      end)
     end)
   end)
 end

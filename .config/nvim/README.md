@@ -27,6 +27,7 @@ The leader key is Space.
 | Space gs / `:GitStaged` | Show staged changes in this file |
 | Space gh / `:GitHistory` | Pick a commit and read the file at that point |
 | Space gb / `:GitBlame` | Read the author, date, and message for the current line |
+| Space gy / `:GitPermalink` | Copy a GitHub link to the current line or Visual selection |
 | `:GitBlameToggle` | Toggle current-line blame |
 | `:MarkdownToggle` | Toggle decoration in the current buffer |
 | `:ReaderInfo` | Inspect effective settings and feature status |
@@ -143,6 +144,13 @@ Press `q` or Esc to close a read-only view. Git output is limited to 1 MiB
 per command and views to 20,000 lines. Saved-file diffs skip files with Git
 filters or working-tree encoding conversions. These commands never fetch,
 stage, reset, or commit changes.
+
+Space gy copies a link pinned to the full local HEAD commit using the GitHub
+SSH or HTTPS URL of `origin`. The link omits credentials. It uses the current
+text register and supports a line range such as `:2,5GitPermalink`.
+Saved lines can move if they still map to one contiguous range in HEAD.
+Unsaved changes, new lines, and ambiguous ranges leave the register untouched.
+The command does not check whether the commit has been pushed.
 
 ## Settings
 

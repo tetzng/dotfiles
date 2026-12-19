@@ -21,11 +21,13 @@ function M.contents(buf)
   return text
 end
 
-function M.head_line(blob, text, captured)
+function M.head_range(blob, text, buf, first, last)
   if blob:find("\0", 1, true) then return nil, "Binary content" end
-  if vim.bo[captured.buf].fileformat == "dos" then
+  if vim.bo[buf].fileformat == "dos" then
     blob, text = blob:gsub("\r\n", "\n"), text:gsub("\r\n", "\n")
   end
+  local _, breaks = blob:gsub("\n", "")
+  if breaks > MAX_LINES then return nil, "HEAD file too large" end
   local function lines(value)
     local result = vim.split(value, "\n", { plain = true })
     if value:sub(-1) == "\n" then result[#result] = nil end
@@ -33,22 +35,28 @@ function M.head_line(blob, text, captured)
   end
   local before, after = lines(blob), lines(text)
   if #before > MAX_LINES then return nil, "HEAD file too large" end
+  if first < 1 or first > last or last > #after then return nil, "Invalid line range" end
   local success, hunks = pcall(vim.text.diff, blob, text, { result_type = "indices", algorithm = "histogram" })
   if not success then return nil, "Line mapping unavailable" end
-  local row, mapped = captured.row, captured.row
+  local mapped = first
   for _, hunk in ipairs(hunks) do
     local _, old_count, start, count = unpack(hunk)
-    if count > 0 and row >= start and row < start + count then return nil, "Uncommitted line" end
-    if (count == 0 and row > start) or (count > 0 and row >= start + count) then
+    if (count > 0 and first < start + count and last >= start) or (count == 0 and first <= start and last > start) then
+      return nil, "Uncommitted line"
+    end
+    if (count == 0 and first > start) or (count > 0 and first >= start + count) then
       mapped = mapped + old_count - count
     end
   end
-  if before[mapped] ~= after[row] then return nil, "Line mapping unavailable" end
+  for row = first, last do
+    if before[mapped + row - first] ~= after[row] then return nil, "Line mapping unavailable" end
+  end
   if #hunks > 0 then
+    local selection = "\n" .. table.concat(after, "\n", first, last) .. "\n"
     for _, list in ipairs({ before, after }) do
-      local matches = 0
-      for _, line in ipairs(list) do if line == after[row] then matches = matches + 1 end end
-      if matches > 1 then return nil, "Ambiguous line" end
+      local haystack = "\n" .. table.concat(list, "\n") .. "\n"
+      local start = haystack:find(selection, 1, true)
+      if start and haystack:find(selection, start + 1, true) then return nil, "Ambiguous line" end
     end
   end
   return mapped

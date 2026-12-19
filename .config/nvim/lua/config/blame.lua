@@ -170,7 +170,7 @@ local function inspect_head(token, captured, root, relative, text)
       if mode ~= "100644" and mode ~= "100755" then suppress("Not a regular HEAD file"); return end
       run(token, captured, root, { "cat-file", "blob", oid }, nil, function(blob_code, blob)
         if blob_code ~= 0 then suppress("Blame unavailable"); return end
-        local row, why = lines.head_line(blob, text, captured)
+        local row, why = lines.head_range(blob, text, captured.buf, captured.row, captured.row)
         if not row then suppress(why); return end
         -- An explicit commit avoids Git's working-tree conversion path entirely.
         -- --contents invokes clean/process filters even with --no-textconv.
