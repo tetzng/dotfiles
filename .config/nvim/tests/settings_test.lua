@@ -90,10 +90,13 @@ test("settings file controls disabled startup and toggles remain usable", functi
     vim.fn.mkdir(root, "p"); vim.fn.writefile({ "hello" }, root .. "/visible.lua")
     vim.fn.writefile({ "secret" }, root .. "/.hidden")
     lua("require('config.explorer').open({cwd=...})", root)
-    assert(vim.wait(2000, function() return lua("return #vim.api.nvim_buf_get_lines(0,0,-1,false) >= 3") end, 10))
-    local rows = lua("return vim.api.nvim_buf_get_lines(0,0,-1,false)")
-    assert(table.concat(rows, "\n"):find("f visible.lua", 1, true), "ASCII icons not configured")
-    assert(not table.concat(rows, "\n"):find(".hidden", 1, true), "hidden initial state ignored")
+    local listing
+    assert(vim.wait(2000, function()
+      listing = table.concat(lua("return vim.api.nvim_buf_get_lines(0,0,-1,false)"), "\n")
+      return listing:find("visible.lua", 1, true) ~= nil
+    end, 10), "timed out waiting for visible.lua")
+    assert(listing:find("f visible.lua", 1, true), "ASCII icons not configured")
+    assert(not listing:find(".hidden", 1, true), "hidden initial state ignored")
     assert(lua("return vim.api.nvim_win_get_width(0)") == 28, "configured sidebar width ignored")
     assert(lua("return require('config.explorer').status().git.enabled") == false)
   end)
