@@ -381,7 +381,7 @@ test("quickfix keeps unchanged hits in a modified buffer and skips edited lines"
   vim.api.nvim_buf_set_lines(buf, 1, 2, false, { "unsaved replacement" })
   local picker = open("grep", "mixed_hit")
   wait_for(function() return shown(picker, "2/2") end, "both saved hits missing")
-  assert(shown(picker, "● partly edited.txt"), "modified marker missing from disk results")
+  wait_for(function() return shown(picker, "● partly edited.txt") end, "modified marker missing from disk results")
   vim.api.nvim_chan_send(picker.job, "\27a")
   wait_for(function() return shown(picker, "2/2 (2)") end, "selection missing")
   accept(picker, "\17")
