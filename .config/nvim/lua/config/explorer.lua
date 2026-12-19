@@ -373,7 +373,7 @@ local function changed(src, dst, origin, aliases)
     return src and (tree.contains(src, path) or (path_aliases and path_aliases[path]))
   end
   local function remap_inside(view, path)
-    return navigation.under(view.root, remap(path, src, dst, path_aliases))
+    return navigation.entry_path(view.root, remap(path, src, dst, path_aliases))
   end
   if clipboard and affected(clipboard.path) then
     clipboard = dst and { kind = clipboard.kind, path = remap(clipboard.path, src, dst, path_aliases) } or nil

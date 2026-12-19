@@ -235,6 +235,42 @@ test("buffer markers follow an Explorer rename through a directory symlink", fun
   wait_for(function() return marker(view, alias .. "/after.txt") == "" end, "deleted buffer stayed marked")
 end)
 
+test("an external file link follows and marks its target while in-tree links keep their own rows", function()
+  local repo, outside = base .. "/file-link-repo", base .. "/outside-link.txt"
+  local target, inside = repo .. "/src/target.txt", repo .. "/inside-link.txt"
+  write(repo .. "/.git/HEAD", "ref: refs/heads/main\n")
+  write(repo .. "/start.txt"); write(target); write(repo .. "/other.txt")
+  assert(vim.uv.fs_symlink(target, outside))
+  assert(vim.uv.fs_symlink(repo .. "/other.txt", inside))
+  local origin = api.nvim_get_current_win()
+  vim.cmd.edit(repo .. "/start.txt")
+  local view = assert(explorer.open())
+  local win = api.nvim_get_current_win()
+  wait_for(function() return row(view, repo .. "/start.txt") end, "tree did not load")
+  api.nvim_set_current_win(origin)
+  vim.cmd.edit(outside)
+  local external = api.nvim_get_current_buf()
+  assert(api.nvim_buf_get_name(external) == outside, "file link was not preserved in the editor")
+  api.nvim_buf_set_lines(external, 0, -1, false, { "dirty" })
+  wait_for(function() return view.current ~= repo .. "/start.txt" end, "external link was not followed")
+  assert(view.root == repo, "external link moved Explorer away from the target repository")
+  wait_for(function()
+    return row(view, target) == api.nvim_win_get_cursor(win)[1] and marker(view, target) == "●"
+  end, "target selection or dirty marker missing")
+  assert(api.nvim_get_current_win() == origin and vim.bo[external].modified)
+  vim.cmd.edit(inside)
+  wait_for(function()
+    return row(view, inside) == api.nvim_win_get_cursor(win)[1] and marker(view, inside) == "○"
+  end, "in-tree link was replaced by its target")
+  assert(marker(view, repo .. "/other.txt") == "" and marker(view, target) == "●")
+  vim.cmd.tabnew()
+  api.nvim_set_current_buf(external)
+  local fresh = assert(explorer.open())
+  assert(fresh.root == repo, "initial root did not resolve the external file link")
+  wait_for(function() return marker(fresh, target) == "●" end, "fresh tree missed the linked buffer")
+  assert(vim.fn.readfile(target)[1] == "fixture" and vim.uv.fs_lstat(outside).type == "link")
+end)
+
 test("unmerged files and their collapsed folder use conflict badges", function()
   local conflict = base .. "/conflict tree"
   write(conflict .. "/README.md"); write(conflict .. "/src/conflict.txt", "ours\n")

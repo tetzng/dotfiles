@@ -22,8 +22,7 @@ local function physical(path)
   return dir and vim.fs.joinpath(dir, vim.fs.basename(path)) or path
 end
 
-function M.under(root, file, real_root)
-  if not file then return end
+function M.entry_path(root, file, real_root)
   local real_file = physical(file)
   if tree.contains(root, file) and (real_file == file or not tree.is_cycle(root, vim.fs.dirname(file))) then
     return file
@@ -34,10 +33,22 @@ function M.under(root, file, real_root)
   end
 end
 
+function M.under(root, file, real_root)
+  if not file then return end
+  local entry = M.entry_path(root, file, real_root)
+  if entry then return entry end
+  local target = vim.uv.fs_realpath(file)
+  if target and target ~= file then return M.entry_path(root, target, real_root) end
+end
+
 function M.root(file)
   local cwd = vim.fn.getcwd()
   if not file then return cwd end
-  return paths.git_root(file) or paths.git_root(physical(file))
+  local entry = physical(file)
+  local repo = paths.git_root(file) or (entry ~= file and paths.git_root(entry))
+  if repo then return repo end
+  local target = vim.uv.fs_realpath(file)
+  return (target and target ~= entry and paths.git_root(target))
     or (M.under(cwd, file) and cwd) or vim.fs.dirname(file)
 end
 
