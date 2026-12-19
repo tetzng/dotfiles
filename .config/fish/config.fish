@@ -24,7 +24,17 @@ end
 
 # Homebrew
 if test -x /opt/homebrew/bin/brew
-    eval (/opt/homebrew/bin/brew shellenv fish)
+    if test "$HOMEBREW_PREFIX" = /opt/homebrew
+        and test "$HOMEBREW_CELLAR" = /opt/homebrew/Cellar
+        and test "$HOMEBREW_REPOSITORY" = /opt/homebrew
+        and contains -- /opt/homebrew/share/info $INFOPATH
+        fish_add_path --global --move --path /opt/homebrew/bin /opt/homebrew/sbin
+        if test -n "$MANPATH"
+            set -gx MANPATH :(string trim --chars : -- "$MANPATH")
+        end
+    else
+        eval (/opt/homebrew/bin/brew shellenv fish)
+    end
 end
 
 # User and keg-only tools override Homebrew and system binaries.
