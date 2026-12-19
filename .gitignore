@@ -95,6 +95,7 @@
 !/vim/vimrc
 
 !/README.md
+!/dotfiles
 !/LICENSE
 !.gitignore
 node_modules
