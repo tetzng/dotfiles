@@ -477,9 +477,11 @@ test("buffer picker follows most recent visits and reuses the modified buffer", 
   vim.api.nvim_set_current_buf(other)
   keys(" fb")
   local picker = assert(current_picker())
-  wait_for(function() return shown(picker, "Buffers>") end, "buffer picker missing")
+  wait_for(function() return shown(picker, "Buffers>") and shown(picker, "[+] first buffer")
+    and shown(picker, "second buffer") end, "unfiltered buffer list missing")
   vim.api.nvim_chan_send(picker.job, "first buffer")
-  wait_for(function() return shown(picker, "[+] first buffer") end, "modified marker missing")
+  wait_for(function() return shown(picker, "[+] first buffer") and not shown(picker, "second buffer") end,
+    "buffer selection did not narrow to the modified file")
   accept(picker)
   assert(vim.api.nvim_get_current_buf() == buf and vim.bo.modified and vim.api.nvim_get_current_line() == "unsaved one")
   vim.api.nvim_set_current_buf(other)
