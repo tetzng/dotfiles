@@ -641,8 +641,9 @@ local function create_view(root, saved)
   local view = { root = root, targets = {}, hidden = options.show_hidden, focus = {},
     pinned = false, cache = {}, expanded = { [root] = true }, pending = {}, rows = {}, positions = {}, editor_options = {} }
   appearance.read_buffers(view)
+  if saved then view.hidden = saved.hidden end
   if saved and saved.root == root then
-    view.hidden, view.pinned, view.expanded = saved.hidden, saved.pinned, vim.deepcopy(saved.expanded)
+    view.pinned, view.expanded = saved.pinned, vim.deepcopy(saved.expanded)
   end
   view.buf = api.nvim_create_buf(false, true)
   api.nvim_buf_set_name(view.buf, "Explorer://" .. view.buf)

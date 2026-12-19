@@ -374,6 +374,26 @@ test("manual expansions and hidden state survive a close only in their original 
   assert(not find(view, "me.txt") and not find(view, ".hidden/"))
 end)
 
+test("reopening in a new repository keeps the tab's hidden toggle but drops previous root state", function()
+  local other = base .. "/hidden-repo"
+  write(other .. "/.git/HEAD", "ref: refs/heads/main\n")
+  write(other .. "/.env", "fixture\n")
+  write(other .. "/visible.txt", "visible\n")
+  local view = start()
+  wait_for(function() return selected(view, "main.lua") end, "first repo not ready")
+  key("."); key("q")
+  edit(other .. "/.env"); key("<Space>e")
+  view = assert(sidebar())
+  wait_for(function() return find(view, "visible.txt") end, "second repo not ready")
+  assert(explorer.status().root == other and not explorer.status().pinned)
+  assert(not explorer.status().hidden and not find(view, ".env"), "reopening exposed a hidden file")
+  key(".")
+  assert(find(view, ".env"), "explicit toggle did not show the file")
+  key("."); key("P"); key("q")
+  local reopened = assert(explorer.open({ cwd = root }))
+  assert(not reopened.hidden and not reopened.pinned and not reopened.expanded[other])
+end)
+
 test("root controls preserve focus and a pin blocks cross-repository follow until released", function()
   local elsewhere = base .. "/elsewhere"
   write(elsewhere .. "/.git/HEAD", "ref: refs/heads/main\n")
