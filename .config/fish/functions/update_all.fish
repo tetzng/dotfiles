@@ -257,12 +257,14 @@ function update_all --description "Update some common tools and packages"
             if set -q _flag_versions; and test "$section" != completions
                 echo Before
                 __update_all_versions $section
+                test $status -eq 130; and return 130
             end
             $updater $verbose $cleanup
             set section_status $status
             if set -q _flag_versions; and test "$section" != completions; and test $section_status -ne 130
                 echo After
                 __update_all_versions $section
+                test $status -eq 130; and return 130
             end
         end
 

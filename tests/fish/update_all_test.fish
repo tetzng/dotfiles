@@ -16,6 +16,9 @@ set -g __test_stderr
 function __test_record
     set -l call (string join ' ' -- $argv)
     set -ga __test_calls "$call"
+    if set -q __interrupt_call; and test (count $__test_calls) -eq $__interrupt_call
+        return 130
+    end
 
     if test "$call" = "$__test_output_call"
         if test -n "$__test_stdout"
@@ -510,6 +513,16 @@ begin
         __test_equal "rejects $pair" $status 2
     end
     __test_equal 'invalid options never execute' (count $__test_calls) 0
+end
+
+for position in 1 4
+    __test_reset
+    set -g __interrupt_call $position
+    update_all --versions --only brew --only rustup >/dev/null 2>&1
+    set -l result $status
+    set -e __interrupt_call
+    __test_equal "inventory interrupt $position preserves status" $result 130
+    __test_equal "inventory interrupt $position stops updates" (count $__test_calls) $position
 end
 
 if test $__test_failures -gt 0
