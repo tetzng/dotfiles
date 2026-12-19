@@ -83,6 +83,24 @@ line number or search result takes precedence. Space bd and Space bo leave
 modified and pinned buffers open. If splits have changed since zooming,
 Space wz discards the saved sizes and leaves the new layout intact.
 
+## Pins, jumps and project sessions
+
+Use `:ReaderPin` to pin or unpin the current file. Space fi searches up
+to 200 pins in this project and Space fj searches this window's jump list.
+Both pickers preview saved text. Jump entries retain the line and column.
+
+Use `:ReaderSessionSave` to save this tab's split layout, active window
+and cursor positions for up to 20 existing project files. The project is
+the Git root or, outside Git, the current directory when it contains the
+file. Special buffers, sensitive paths and files outside the project are
+skipped. Save edits separately. `:ReaderSessionRestore` opens a new tab
+with the same split directions and reuses loaded buffers. It leaves the
+current tab intact if a required path has disappeared or changed targets.
+Split sizes follow the available screen space.
+
+Pins and layouts live under `stdpath("state")/reader-projects` as JSON.
+Nothing is restored automatically. No buffer contents are written there.
+
 ## Explorer
 
 Space e opens the tree and focuses the current file. Space E reveals it again.
