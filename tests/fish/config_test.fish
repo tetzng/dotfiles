@@ -65,7 +65,10 @@ source "$repo_root/.config/fish/functions/bb.fish"
 
 function brew
     test "$GOBIN" = "$HOME/go/bin"; and test "$HOMEBREW_GOBIN" = "$GOBIN"; or return 1
-    test "$argv" = 'bundle dump --file=-'; or return 1
+    test (count $argv) -eq 3; or return 1
+    test "$argv[1]" = bundle; or return 1
+    test "$argv[2]" = dump; or return 1
+    test "$argv[3]" = --file=-; or return 1
     printf '%s\n' '# Runtime' 'brew "go"' 'brew "hadolint"' '# Kept' 'brew "git"' \
         'go "github.com/golangci/golangci-lint/cmd/golangci-lint"'
     switch "$scenario"
