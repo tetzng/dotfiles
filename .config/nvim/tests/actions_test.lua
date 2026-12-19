@@ -161,6 +161,25 @@ test('trashing through an alias moves a nested tree to its surviving parent', fu
   assert(first.root == root .. '/real' and uv.fs_stat(first.root), 'nested tree was left inside trash')
 end)
 
+test('renaming a physical folder preserves the active path in an aliased tree', function(root)
+  write(root .. '/real/old/nested/file', 'saved\n')
+  assert(uv.fs_symlink(root .. '/real', root .. '/alias'))
+  local buf = vim.fn.bufadd(root .. '/real/old/nested/file'); vim.fn.bufload(buf)
+  api.nvim_set_current_buf(buf)
+  local first = open(root .. '/alias')
+  choose(first, root .. '/alias/old/nested/file')
+  local win = api.nvim_get_current_win()
+  vim.cmd.tabnew()
+  local second = open(root .. '/real')
+  choose(second, root .. '/real/old'); answer = 'new'; key('r')
+  local expected = root .. '/alias/new/nested/file'
+  wait_for(function()
+    local row = first.rows[api.nvim_win_get_cursor(win)[1]]
+    return row and row.path == expected
+  end, 'renamed folder lost the selection through an alias')
+  assert(first.current == expected and first.markers[expected] == 'open')
+end)
+
 test('closed trees remember pin and expansion paths across a rename from another tab', function(root)
   write(root .. '/old/nested/file', 'kept\n')
   local original = api.nvim_get_current_tabpage()

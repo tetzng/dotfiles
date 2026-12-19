@@ -316,6 +316,7 @@ local function aliases_before_change(src, dst)
   end
   for _, view in pairs(views) do
     remember(view.root, true)
+    remember(view.current)
     for path in pairs(view.expanded) do remember(path) end
     for _, row in ipairs(view.rows) do remember(row.path); remember(row.parent) end
   end
@@ -336,32 +337,37 @@ end
 
 local function changed(src, dst, origin, aliases)
   local path_aliases, root_aliases = aliases and aliases.paths, aliases and aliases.roots
-  if clipboard and src and (tree.contains(src, clipboard.path) or (path_aliases and path_aliases[clipboard.path])) then
+  local function affected(path)
+    return src and (tree.contains(src, path) or (path_aliases and path_aliases[path]))
+  end
+  local function remap_inside(view, path)
+    return navigation.under(view.root, remap(path, src, dst, path_aliases))
+  end
+  if clipboard and affected(clipboard.path) then
     clipboard = dst and { kind = clipboard.kind, path = remap(clipboard.path, src, dst, path_aliases) } or nil
   end
   local function remap_folders(view)
+    if not src then return end
     view.root = remap(view.root, src, dst, root_aliases)
     local expanded = { [view.root] = true }
     for path, kind in pairs(view.expanded) do
-      if not src or dst or (not tree.contains(src, path) and not (path_aliases and path_aliases[path])) then
-        expanded[remap(path, src, dst, path_aliases)] = kind
+      if dst or not affected(path) then
+        local mapped = remap_inside(view, path)
+        if mapped and mapped ~= view.root then expanded[mapped] = kind end
       end
     end
     view.expanded = expanded
   end
   for _, state in pairs(remembered) do remap_folders(state) end
   for _, view in pairs(views) do
+    remap_folders(view)
     for _, win in ipairs(windows(view)) do
       local entry = view.rows[api.nvim_win_get_cursor(win)[1]]
-      view.pending[win] = { path = remap((entry and (entry.path or entry.parent)) or view.root, src, dst, path_aliases) }
+      local path = entry and (entry.path or entry.parent)
+      view.pending[win] = { path = path and remap_inside(view, path) or view.root }
     end
-    remap_folders(view)
     if view.current and src then
-      if not dst and (tree.contains(src, view.current) or (path_aliases and path_aliases[view.current])) then
-        view.current = nil
-      else
-        view.current = remap(view.current, src, dst, path_aliases)
-      end
+      view.current = (dst or not affected(view.current)) and remap_inside(view, view.current) or nil
     end
     view.cache = {}
     view.markers = appearance.buffers(view.root)
