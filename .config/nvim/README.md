@@ -259,6 +259,11 @@ Git timing, and color overrides. Restart Neovim and use `:ReaderInfo` to check
 the result. Omitted fields use their defaults. If validation fails, Neovim
 reports the invalid key and starts with the default settings.
 
+`:ReaderInfo` shows the most recent duration across this session for Git
+signs, line blame, Explorer Git status and Markdown parsing and decoration
+building. Timings include asynchronous waits and exclude debounce delays.
+A dash means no completed measurement yet. Press `r` to refresh the report.
+
 | Other changes | File |
 | --- | --- |
 | Editor options, leader key, and Neovide appearance | [options.lua](lua/config/options.lua) |

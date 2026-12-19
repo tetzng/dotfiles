@@ -61,6 +61,13 @@ function M.show()
   local error = require("config.preferences").error()
   if error then lines[#lines + 1] = ""; lines[#lines + 1] = "Settings error: " .. display(error) end
   lines[#lines + 1] = ""
+  lines[#lines + 1] = "Last completed work in this session"
+  for _, item in ipairs({ { "Git signs", "git" }, { "Line blame", "blame" },
+    { "Explorer Git status", "explorer" }, { "Markdown parse and build", "markdown" } }) do
+    local elapsed = snapshot[item[2]].last_ms
+    lines[#lines + 1] = ("  %-25s %s"):format(item[1], elapsed and ("%.1f ms"):format(elapsed) or "—")
+  end
+  lines[#lines + 1] = ""
   lines[#lines + 1] = "Effective module options"
   for _, name in ipairs(names) do
     lines[#lines + 1] = name .. ":"

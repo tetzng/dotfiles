@@ -3,7 +3,7 @@ local ns = vim.api.nvim_create_namespace("reader_git")
 ---@type ReaderGitOptions
 local options = require("config.preferences").initial("git")
 local states, enabled, initialized = {}, options.enabled, false
-local poll
+local poll, last_ms
 local files = require("config.files")
 local MAX_BYTES, MAX_LINES = files.max_bytes, files.max_lines
 
@@ -69,7 +69,7 @@ local function line_text(buf)
   return text
 end
 
-local function paint(buf, s, baseline, text, branch)
+local function paint(buf, s, baseline, text, branch, started)
   if not valid(buf) then return end
   if not vim.bo[buf].binary then
     local encoding = vim.bo[buf].fileencoding
@@ -128,6 +128,7 @@ local function paint(buf, s, baseline, text, branch)
   end
   vim.b[buf].reader_git = counts
   vim.cmd.redrawstatus()
+  last_ms = (vim.uv.hrtime() - started) / 1e6
 end
 
 local function refresh(buf)
@@ -138,6 +139,7 @@ local function refresh(buf)
   local name = vim.api.nvim_buf_get_name(buf)
   if name ~= s.name then s.root = nil end
   if vim.bo[buf].buftype ~= "" or name == "" then reason(buf, s, "Not a file"); return end
+  local started = vim.uv.hrtime()
   local text = line_text(buf)
   if not text then reason(buf, s, "Buffer too large"); return end
   local directory = vim.uv.fs_realpath(vim.fs.dirname(name))
@@ -173,7 +175,7 @@ local function refresh(buf)
           elseif blob_code ~= 0 then reason(buf, s, "Index content unavailable", branch)
           else
             s.tick = tick
-            paint(buf, s, blob, text, branch)
+            paint(buf, s, blob, text, branch, started)
           end
         end)
       end)
@@ -347,7 +349,7 @@ end
 function M.status()
   local current = vim.b.reader_git or {}
   return { enabled = enabled, options = vim.deepcopy(options), reason = not enabled and "Disabled" or current.reason,
-    branch = current.branch, added = current.added, changed = current.changed, removed = current.removed }
+    last_ms = last_ms, branch = current.branch, added = current.added, changed = current.changed, removed = current.removed }
 end
 
 ---@param opts? ReaderGitOptions

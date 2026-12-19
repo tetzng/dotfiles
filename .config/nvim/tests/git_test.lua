@@ -58,6 +58,11 @@ if not ok then vim.cmd("cquit 1"); return end
 test("literal tracked filenames show index versus unsaved changes", function()
   buf = edit(file); counts(buf, 0, 0, 0)
   assert(state(buf).branch == "main")
+  assert(require("config.info").snapshot().git.last_ms >= 0)
+  vim.cmd.ReaderInfo()
+  local report = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  vim.cmd.close()
+  assert(report:match("Git signs +%d+%.%d ms"), report)
   vim.api.nvim_buf_set_lines(buf, 1, 2, false, { "changed two", "new line" })
   counts(buf, 1, 1, 0)
   local signs = marks(buf)
@@ -347,6 +352,7 @@ test("conflict navigation highlights the current buffer without changing search 
 end)
 
 test("Git polling skips inactive tabs and refreshes their splits on return", function()
+  module.setup({ enabled = true, poll_interval_ms = 60000 })
   local dir = base .. "/background"
   write(dir .. "/one", "one\n")
   write(dir .. "/two", "two\n")
@@ -369,6 +375,7 @@ test("Git polling skips inactive tabs and refreshes their splits on return", fun
   vim.cmd.tabclose()
   wait_for(function() return state(first).branch == "second" and state(second).branch == "second" end, "returned tab did not refresh")
   vim.cmd.only()
+  module.setup({})
   assert(unchanged, "inactive tab refreshed in the background")
 end)
 
