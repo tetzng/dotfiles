@@ -38,7 +38,7 @@ jobs:
           fi
       - name: GitGuardian scan
         if: github.event_name == 'pull_request' || steps.push.outputs.base != ''
-        uses: GitGuardian/ggshield-action@ad41d391f42450e9e6bb34961e3b1cf73398f250 # v1
+        uses: GitGuardian/ggshield-action@60b8b0ad58c307757756e0aa127e23170ef73c2f # v1.57.0
         env:
           GITHUB_PUSH_BEFORE_SHA: ${{ github.event.before }}
           GITHUB_PUSH_BASE_SHA: ${{ steps.push.outputs.base }}
