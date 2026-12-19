@@ -40,15 +40,33 @@ function M.close()
   if active then cleanup(active) end
 end
 
+local function matches_buffer(entry, buffers)
+  local buf = buffers[entry.path] or vim.fn.bufadd(entry.path)
+  if buf == 0 then return false end
+  buffers[entry.path] = buf
+  if not vim.api.nvim_buf_is_loaded(buf) then return true end
+  local ok, expected = pcall(vim.base64.decode, entry.sample)
+  if not ok then return false end
+  local _, extra = expected:gsub("\n", "")
+  local last = entry.lnum + extra
+  if last > vim.api.nvim_buf_line_count(buf) then return false end
+  local current = vim.api.nvim_buf_get_lines(buf, entry.lnum - 1, last, false)
+  if table.concat(current, "\n") ~= expected then return false end
+  entry.bufnr, entry.path = buf, nil
+  return true
+end
+
 local function selected(result, session, query)
   local ending = result:find("\0", 1, true)
   if not ending then return "", {} end
   local action, choices = result:sub(1, ending - 1), {}
   local live = session.mode == "grep" or session.mode == "literal"
   local version, stale = live and entries.text_versions(query) or nil, false
+  local buffers = {}
   local function valid(entry)
     if session.buffers then return require("config.search.sources").resolve(session, entry) end
-    return entry.tag == (version and version(entry.path)) and vim.fn.filereadable(entry.path) == 1
+    if entry.tag ~= (version and version(entry.path)) or vim.fn.filereadable(entry.path) == 0 then return false end
+    return not live or matches_buffer(entry, buffers)
   end
   for record in result:sub(ending + 1):gmatch("([^%z]+)%z") do
     local entry = entries.decode(record)
@@ -166,7 +184,7 @@ local function start(mode, opts)
     vim.keymap.set("n", "q", M.close, { buffer = session.buf, desc = "Close search" })
     local args = {
       "/bin/sh", "-c", 'umask 077; exec "$NVIM_SEARCH_FZF" "$@" > "$NVIM_SEARCH_RESULT"', "nvim-search",
-      "--read0", "--print0", "--delimiter=\t", "--with-nth=4..", "--layout=reverse", "--border=none",
+      "--read0", "--print0", "--delimiter=\t", "--with-nth=4", "--layout=reverse", "--border=none",
       "--multi", "--expect=ctrl-v,ctrl-x,ctrl-t,ctrl-q,esc", "--with-shell=/bin/sh -c",
       "--prompt=" .. titles[mode] .. "> ", "--print-query", "--query=" .. query,
       "--header=" .. entries.display(root) .. "\nEnter:open  ^V:vsplit  ^X:split  ^T:tab  ^Q:quickfix\nTab:select  Alt-a:all  Alt-d:clear  ^/:preview  Esc:cancel",

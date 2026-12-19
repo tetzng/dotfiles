@@ -1,8 +1,10 @@
 local M = { display = require("config.paths").display }
 
-function M.encode(path, line, col, label, tag)
+function M.encode(path, line, col, label, tag, matched_lines)
   local encoded = (tag and tag .. ":" or "") .. vim.base64.encode(path)
-  return table.concat({ encoded, tostring(line), tostring(col), M.display(label) }, "\t")
+  local fields = { encoded, tostring(line), tostring(col), M.display(label) }
+  if matched_lines then fields[5] = vim.base64.encode(matched_lines) end
+  return table.concat(fields, "\t")
 end
 
 function M.path(encoded)
@@ -29,13 +31,13 @@ function M.message(text)
 end
 
 function M.decode(record)
-  local encoded, line, col, label = record:match("^([^\t]+)\t(%d+)\t(%d+)\t(.*)$")
+  local encoded, line, col, label, sample = record:match("^([^\t]+)\t(%d+)\t(%d+)\t([^\t]*)\t?(.*)$")
   if not encoded then return nil end
   if encoded == "!" then return { message = label } end
   local path, tag = M.path(encoded)
   line, col = tonumber(line), tonumber(col)
   if not path or (path == "" and not tag) or line < 1 or col < 1 then return nil end
-  return { path = path, tag = tag, lnum = line, col = col, text = label }
+  return { path = path, tag = tag, lnum = line, col = col, text = label, sample = sample }
 end
 
 return M

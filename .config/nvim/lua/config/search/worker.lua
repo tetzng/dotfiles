@@ -81,12 +81,12 @@ local function source(mode, root, query, ignored)
     emit(entries.message(message))
     if process then process:kill("sigterm") end
   end
-  local function candidate(path, line, col, label)
+  local function candidate(path, line, col, label, matched_lines)
     if stopped then return end
     local absolute = vim.fs.normalize(vim.fs.joinpath(root, path), { expand_env = false })
     local tag = version and version(absolute)
     if tag == false then return end
-    local record = entries.encode(absolute, line, col, label, tag)
+    local record = entries.encode(absolute, line, col, label, tag, matched_lines)
     if count >= limit or bytes + #record + 1 > MAX_BYTES then
       stop("Result limit reached. Narrow your query or search directory.")
       return
@@ -100,12 +100,12 @@ local function source(mode, root, query, ignored)
   local skip_original = false
   local function consume(record)
     if mode == "files" then
-      candidate(record, 1, 1, record:gsub("^%./", ""))
+      candidate(record, 1, 1, (record:gsub("^%./", "")))
     elseif mode == "changed" then
       if skip_original then skip_original = false; return end
       local status, path = record:sub(1, 2), record:sub(4)
       skip_original = status:find("[RC]") ~= nil
-      if status:find("D", 1, true) then return end
+      if status:find("D", 1, true) and status ~= "UD" and status ~= "DU" then return end
       local stat = uv.fs_stat(vim.fs.joinpath(root, path))
       if stat and stat.type == "file" then candidate(path, 1, 1, "[" .. status .. "] " .. path) end
     else
@@ -116,8 +116,9 @@ local function source(mode, root, query, ignored)
       local path = decode_text(match.path)
       local line = match.line_number
       local col = match.submatches[1].start + 1
-      local text = decode_text(match.lines):gsub("[\r\n]+$", ""):sub(1, 1000)
-      candidate(path, line, col, string.format("%s:%d:%d: %s", path:gsub("^%./", ""), line, col, text))
+      local text = decode_text(match.lines):gsub("\r\n", "\n"):gsub("\n$", "")
+      local label = string.format("%s:%d:%d: %s", path:gsub("^%./", ""), line, col, text:sub(1, 1000))
+      candidate(path, line, col, label, text)
     end
   end
   process = vim.system(args, {

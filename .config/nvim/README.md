@@ -53,10 +53,12 @@ results to quickfix, and Esc closes the window. Previews use saved file contents
 Both text searches use smart case. Edit the query in the picker to refine it.
 Enter and Esc keep the query for this Neovim session. Esc leaves the file and
 quickfix list unchanged. The picker skips text results if the file changed
-on disk. Press Space fp to refresh the query.
+on disk or the matched lines differ in a loaded buffer. Use Space fl to search
+unsaved text, or Space fp to refresh the query after saving.
 
 Space fc shows the two Git status columns and opens the destination of a rename.
-Deleted paths are omitted. The picker skips files that disappear before selection.
+Modify/delete conflicts appear when the working file is present. The picker
+skips files that disappear before selection.
 
 Space fr combines the 100 most recently visited files in this session, including
 closed files, with Neovim history. It excludes missing paths and common sensitive

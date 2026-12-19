@@ -57,7 +57,7 @@ end
 local function records(data)
   local result = {}
   for record in data:gmatch("([^%z]+)%z") do
-    local path, line, col, label = record:match("^([^\t]+)\t(%d+)\t(%d+)\t(.*)$")
+    local path, line, col, label = record:match("^([^\t]+)\t(%d+)\t(%d+)\t([^\t]*)")
     assert(path, "malformed candidate")
     path = path:gsub("^[^:]+:", "")
     result[#result + 1] = path == "!" and { message = label }
@@ -237,14 +237,17 @@ test("resume keeps query, mode, explicit scope and ignored flag even after Esc",
   assert(vim.api.nvim_buf_get_name(0) == root .. "/skipped.txt")
 end)
 
+local function fixture_git(root, command, input)
+  local args = { "git", "--literal-pathspecs", "-C", root, "-c", "user.name=Reader", "-c", "user.email=reader@example.invalid" }
+  vim.list_extend(args, command)
+  local result = vim.system(args, { stdin = input, env = { GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_GLOBAL = "/dev/null" } }):wait()
+  assert(result.code == 0, result.stderr)
+  return result.stdout
+end
+
 test("changed files include worktree, index, untracked paths and only the rename destination", function()
   local root = base .. "/git ' $USER repo"
-  local function git(...)
-    local args = { "git", "--literal-pathspecs", "-C", root, "-c", "user.name=Reader",
-      "-c", "user.email=reader@example.invalid", ... }
-    local result = vim.system(args, { env = { GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_GLOBAL = "/dev/null" } }):wait()
-    assert(result.code == 0, result.stderr)
-  end
+  local function git(...) fixture_git(root, { ... }) end
   for _, name in ipairs({ "unchanged", "work tree", "index", "removed", "old name" }) do
     write(root .. "/" .. name, name .. "\n")
   end
@@ -278,6 +281,26 @@ test("changed files include worktree, index, untracked paths and only the rename
   assert(vim.fn.filereadable(root .. "/git_injected") == 0)
 end)
 
+test("changed files keep readable UD and DU conflicts and omit absent paths", function()
+  local root = base .. "/git conflicts"
+  write(root .. "/ours", "local edit\n")
+  write(root .. "/theirs", "other edit\n")
+  fixture_git(root, { "init", "-b", "main" })
+  local oid = vim.trim(fixture_git(root, { "hash-object", "-w", "ours" }))
+  local index = {}
+  for _, name in ipairs({ "ours", "theirs", "gone" }) do
+    for _, stage in ipairs({ 1, name == "ours" and 2 or 3 }) do
+      index[#index + 1] = ("100644 %s %d\t%s\n"):format(oid, stage, name)
+    end
+  end
+  fixture_git(root, { "update-index", "--index-info" }, table.concat(index))
+  local found = {}
+  for _, item in ipairs(source("changed", "", false, root)) do
+    if item.path then found[vim.fs.basename(item.path)] = item.label:sub(2, 3) end
+  end
+  assert(vim.deep_equal(found, { ours = "UD", theirs = "DU" }), vim.inspect(found))
+end)
+
 test("a vanished file does not replace quickfix or open an empty buffer", function()
   local target = project .. "/vanishing"
   write(target, "stale_marker\n")
@@ -309,6 +332,62 @@ for _, action in ipairs({ "Enter", "Ctrl-Q" }) do
     assert(#notifications > notice_count and notifications[#notifications].message:find("stale", 1, true))
   end)
 end
+
+for _, action in ipairs({ "Enter", "Ctrl-Q" }) do
+  test(action .. " rejects a text hit shifted by an unsaved insertion", function()
+    local alias = action == "Ctrl-Q"
+    local name, needle = alias and "alias.txt" or "current.txt", alias and "alias_needle" or "current_needle"
+    local path = project .. "/" .. name
+    write(path, "head\n" .. needle .. "\n")
+    local opened = path
+    if alias then
+      opened = project .. "/symbolic link"
+      assert(vim.uv.fs_symlink(path, opened))
+    end
+    vim.api.nvim_cmd({ cmd = "edit", args = { opened } }, {})
+    local buf = vim.api.nvim_get_current_buf()
+    vim.api.nvim_buf_set_lines(buf, 0, 0, false, { "unsaved insertion" })
+    if alias then vim.api.nvim_cmd({ cmd = "edit", args = { project .. "/src/main.lua" } }, {}) end
+    local original = vim.api.nvim_get_current_buf()
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.fn.setqflist({ { bufnr = original, lnum = 1, text = "keep this list" } }, "r")
+    local before = vim.fn.getqflist({ id = 0, items = 0 })
+    keys(alias and " fF" or " ff")
+    local picker = assert(current_picker())
+    wait_for(function() return shown(picker, alias and "Literal>" or "Search>") end, "text picker missing")
+    vim.api.nvim_chan_send(picker.job, needle)
+    wait_for(function() return shown(picker, name .. ":2:1") end, "saved text result missing")
+    local count = #notifications
+    accept(picker, alias and "\17" or "\r")
+    local unchanged = vim.deep_equal(before, vim.fn.getqflist({ id = 0, items = 0 }))
+    local stayed = vim.api.nvim_get_current_buf() == original and vim.api.nvim_win_get_cursor(0)[1] == 1
+    if vim.bo.buftype == "quickfix" then vim.cmd.cclose() end
+    assert(vim.bo[buf].modified and vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] == "unsaved insertion")
+    assert(vim.fn.readfile(path)[1] == "head")
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert(unchanged, "quickfix was replaced")
+    assert(stayed, "jumped to an unrelated line")
+    assert(#notifications > count and notifications[#notifications].message:find("stale", 1, true))
+  end)
+end
+
+test("quickfix keeps unchanged hits in a modified buffer and skips edited lines", function()
+  local path = project .. "/partly edited.txt"
+  write(path, "keep mixed_hit\r\nlose mixed_hit\r\n")
+  vim.api.nvim_cmd({ cmd = "edit", args = { path } }, {})
+  local buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(buf, 1, 2, false, { "unsaved replacement" })
+  local picker = open("grep", "mixed_hit")
+  wait_for(function() return shown(picker, "2/2") end, "both saved hits missing")
+  vim.api.nvim_chan_send(picker.job, "\27a")
+  wait_for(function() return shown(picker, "2/2 (2)") end, "selection missing")
+  accept(picker, "\17")
+  local list = vim.fn.getqflist()
+  if vim.bo.buftype == "quickfix" then vim.cmd.cclose() end
+  assert(vim.bo[buf].modified and vim.fn.readfile(path)[2] == "lose mixed_hit")
+  vim.api.nvim_buf_delete(buf, { force = true })
+  assert(#list == 1 and list[1].bufnr == buf and list[1].lnum == 1 and list[1].col == 6, vim.inspect(list))
+end)
 
 test("accepting a new query before live results refresh does not jump to the old match", function()
   local picker = open("grep", "oddneedle")
