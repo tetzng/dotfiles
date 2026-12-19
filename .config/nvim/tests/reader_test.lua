@@ -278,6 +278,15 @@ test("SSH links pin HEAD and encode the exact path bytes", function()
   link("<Space>gy", "#L2")
 end)
 
+test("permalinks compare against the original commit even with a local replacement", function()
+  git("config", "remote.origin.url", "git@github.com:read-it/Code_v.2.git")
+  git("replace", head, "HEAD^")
+  edit(path, 2)
+  local ok, err = pcall(link, "<Space>gy", "#L2")
+  git("replace", "-d", head)
+  assert(ok, err)
+end)
+
 test("a reverse visual selection copies a contiguous committed range", function()
   git("config", "remote.origin.url", "ssh://git@github.com:22/read-it/Code_v.2.git")
   edit(path, 4)
@@ -578,6 +587,38 @@ test("attached Neovim selects headings and historical versions with the built-in
   if vim.fn.jobwait({ child }, 1000)[1] == -1 then pcall(vim.uv.kill, pid, 9) end
   assert(ok, err)
 end)
+
+if vim.fn.executable("jj") == 1 then
+  test("jj previews saved changes and operations without snapshotting new edits", function()
+    local repo = base .. "/jj $HOME repo"
+    local file = repo .. "/jj.txt"
+    vim.fn.mkdir(repo, "p")
+    local config = base .. "/jj-test.toml"
+    write(config, '[user]\nname = "Test"\nemail = "reader@example.invalid"\n[signing]\nbehavior = "drop"\n')
+    local before = vim.env.JJ_CONFIG
+    vim.env.JJ_CONFIG = config
+    local function jj(...)
+      local result = vim.system({ "jj", "--no-pager", "--color", "never", ... }, { cwd = repo }):wait()
+      assert(result.code == 0, result.stderr)
+      return result.stdout
+    end
+    jj("git", "init", "--colocate")
+    write(file, "saved for review\n")
+    jj("status")
+    write(file, "unsnapped\n")
+    local op = jj("--ignore-working-copy", "op", "log", "--no-graph", "--limit", "1", "-T", "id")
+    edit(file)
+    local old_select = vim.ui.select
+    select_item(function(items) return items[1] end)
+    local content = preview(function() vim.cmd.JjChanges() end)
+    assert(content:find("saved for review", 1, true) and not content:find("unsnapped", 1, true), content)
+    content = preview(function() vim.cmd.JjOperations() end)
+    assert(content:find(op:sub(1, 10), 1, true), content)
+    vim.ui.select = old_select
+    assert(jj("--ignore-working-copy", "op", "log", "--no-graph", "--limit", "1", "-T", "id") == op)
+    vim.env.JJ_CONFIG = before
+  end)
+end
 
 if failures > 0 then vim.cmd("cquit 1") end
 print(tostring(passed) .. " reader tests passed")

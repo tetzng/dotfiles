@@ -22,20 +22,21 @@ local function current(ctx)
 end
 
 local function read(ctx, args, failure, callback)
-  local argv = { "git", "--no-pager", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false",
+  local argv = ctx.jj and { "jj", "--no-pager", "--color", "never", "--no-integrate-operation", "--ignore-working-copy" } or { "git", "--no-pager", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false",
     "-c", "diff.autoRefreshIndex=false", "-c", "log.showSignature=false", "-C", ctx.dir }
   vim.list_extend(argv, args)
   local chunks, size, problem = {}, 0, nil
   local ok, job = pcall(vim.system, argv, {
+    cwd = ctx.jj and ctx.dir or nil,
     timeout = 2500,
     stderr = false,
-    env = { GIT_TERMINAL_PROMPT = "0", GIT_NO_LAZY_FETCH = "1", GIT_ALLOW_PROTOCOL = "" },
+    env = { GIT_TERMINAL_PROMPT = "0", GIT_NO_LAZY_FETCH = "1", GIT_NO_REPLACE_OBJECTS = "1", GIT_ALLOW_PROTOCOL = "" },
     stdout = function(err, data)
       if err then problem = failure end
       if problem or not data then return end
       size = size + #data
       if size > lines.max_bytes then
-        problem = "Git output too large"
+        problem = ctx.jj and "jj output too large" or "Git output too large"
         if ctx.job then pcall(ctx.job.kill, ctx.job, 9) end
       else chunks[#chunks + 1] = data end
     end,
@@ -43,11 +44,11 @@ local function read(ctx, args, failure, callback)
     ctx.job = nil
     if not current(ctx) then return end
     if problem then notify(problem)
-    elseif result.code == 124 then notify("Git timed out")
+    elseif result.code == 124 then notify(ctx.jj and "jj timed out" or "Git timed out")
     elseif result.code ~= 0 or result.signal ~= 0 then notify(failure)
     else callback(table.concat(chunks)) end
   end))
-  if not ok then notify("Git unavailable"); return end
+  if not ok then notify(ctx.jj and "jj unavailable" or "Git unavailable"); return end
   ctx.job = job
 end
 
@@ -226,6 +227,45 @@ function M.permalink(first, last, register)
         local url = "https://github.com/" .. repository .. "/blob/" .. commit .. "/" .. path .. anchor
         local ok, result = pcall(vim.fn.setreg, register, url, "v")
         notify(ok and result == 0 and "Copied GitHub permalink" or "Could not copy GitHub permalink")
+      end)
+    end)
+  end)
+end
+
+function M.jj(operations)
+  cancel()
+  if vim.fn.executable("jj") ~= 1 then notify("jj unavailable"); return end
+  local name = api.nvim_buf_get_name(0)
+  local dir = vim.bo.buftype == "" and name ~= "" and vim.fs.dirname(name) or vim.fn.getcwd()
+  local root = vim.uv.fs_realpath(dir)
+  while root and not vim.uv.fs_stat(root .. "/.jj") do
+    local parent = vim.fs.dirname(root)
+    if parent == root then root = nil; break end
+    root = parent
+  end
+  if not root then notify("Not in a jj workspace"); return end
+  local ctx = { name = name, dir = root, win = api.nvim_get_current_win(), buf = api.nvim_get_current_buf(),
+    row = api.nvim_win_get_cursor(0)[1], tick = api.nvim_buf_get_changedtick(0), jj = true }
+  active = ctx
+  local args = operations and { "op", "log" } or { "log", "-r", "ancestors(@, 100)" }
+  local template = operations and [[id ++ " " ++ id.short(12) ++ " " ++ description.first_line() ++ "\n"]]
+    or [[commit_id ++ " " ++ change_id.short(8) ++ " " ++ bookmarks ++ " " ++ description.first_line() ++ "\n"]]
+  vim.list_extend(args, { "--limit", "100", "--no-graph", "-T", template })
+  read(ctx, args, "jj history unavailable", function(output)
+    local items = {}
+    for line in output:gmatch("[^\n]+") do
+      local id, label = line:match("^(%x+) (.+)$")
+      if id and (#id == (operations and 128 or 40)) then
+        items[#items + 1] = { id = id, label = vim.fn.strcharpart(paths.display(label), 0, 160) }
+      end
+    end
+    if #items == 0 then notify("No jj history"); return end
+    vim.ui.select(items, { prompt = operations and "jj operations" or "jj changes",
+      format_item = function(item) return item.label end }, function(item)
+      if not item or not current(ctx) then return end
+      local command = operations and { "op", "show", item.id } or { "show", "--git", item.id }
+      read(ctx, command, "jj details unavailable", function(text)
+        show(operations and "jj operation" or "jj change", text, "diff")
       end)
     end)
   end)
