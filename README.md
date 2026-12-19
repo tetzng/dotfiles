@@ -57,8 +57,7 @@ sh .config/nvim/tests/run.sh
 1. Install the Xcode Command Line Tools, Homebrew and mise. Keep the mise
    executable at `~/.local/bin/mise`. The shell configuration assumes Apple
    Silicon Homebrew under `/opt/homebrew`.
-2. Clone this repository into `~/dev/dotfiles`. From the checkout, run
-   `jj git init --colocate` once for a Git-only clone. Inspect existing dotfiles
+2. Clone this repository into `~/dev/dotfiles` and enter the checkout. Inspect existing dotfiles
    before linking them. Back up existing configuration, including local
    profiles, IME dictionaries and signing material outside the repository.
 3. If the destinations are unused, link the shared configuration with
@@ -66,10 +65,11 @@ sh .config/nvim/tests/run.sh
    `ln -s "$PWD/.zshenv" "$HOME/.zshenv"`. The configuration directory also
    receives application state. Check the ignore rules before adding paths.
 4. Run `mise install`, then `mise exec -- brew bundle --file=Brewfile`.
-   Review the Brewfile first. It includes GUI applications. Restore local
+   Review the Brewfile first. It includes GUI applications. Once jj is
+   installed, run `jj git init --colocate` for a Git-only clone. Restore local
    secrets and signing keys separately. Confirm the active Git and jj
    identities before making a commit.
-5. Run `sh .config/prompt/build.sh`, open a new shell and run
+5. Run `mise exec -- sh .config/prompt/build.sh`, open a new shell and run
    `./dotfiles doctor`. Check the terminal font, [pane keys](.config/tmux/README.md),
    [fish navigation](.config/fish/README.md), and Japanese input. Restore
    the active input method's dictionaries separately from the tracked layouts.

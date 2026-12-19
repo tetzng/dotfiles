@@ -16,9 +16,20 @@ JJ = ["jj", "--ignore-working-copy", "--no-integrate-operation"]
 MANAGED = ("go", "hadolint", "golangci-lint")
 
 
-def run(*args):
-    result = subprocess.run(args, cwd=ROOT, text=True, stdout=subprocess.PIPE, check=True)
+def run(*args, source=None):
+    result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True, errors="replace")
+    if result.returncode:
+        context = f" for {source}" if source else ""
+        raise ValueError(f"{args[0]} failed{context} (exit {result.returncode})")
     return result.stdout.rstrip("\n")
+
+
+def read_toml(path):
+    try:
+        with path.open("rb") as stream:
+            return tomllib.load(stream)
+    except (tomllib.TOMLDecodeError, UnicodeError):
+        raise ValueError(f"Invalid TOML in {path.relative_to(ROOT)}") from None
 
 
 def require(condition, message):
@@ -30,7 +41,7 @@ def identity():
     def git(key):
         return run("git", "config", "--file", CONFIG / "git/config", "--get", key)
 
-    jj = tomllib.loads((CONFIG / "jj/config.toml").read_text())
+    jj = read_toml(CONFIG / "jj/config.toml")
     email, key = git("user.email"), git("user.signingkey")
     require(email == jj["user"]["email"] and email.endswith("@users.noreply.github.com"),
             "Git and jj must use the same GitHub noreply identity")
@@ -42,7 +53,7 @@ def identity():
 
 
 def inventory():
-    tools = tomllib.loads((CONFIG / "mise/config.toml").read_text())["tools"]
+    tools = read_toml(CONFIG / "mise/config.toml")["tools"]
     seen = set()
     for n, line in enumerate((ROOT / "Brewfile").read_text().splitlines(), 1):
         if not line or line.startswith("#"):
@@ -53,7 +64,7 @@ def inventory():
         require((kind, name) not in seen, f"Duplicate {kind} entry on line {n}")
         seen.add((kind, name))
         if kind in ("brew", "go"):
-            require(name.split("/")[-1] not in MANAGED, f"{name} belongs to mise")
+            require(name.split("/")[-1] not in MANAGED, f"Entry on line {n} belongs to mise")
     for owner in ("tap", "brew", "cask", "go"):
         require(any(kind == owner for kind, _ in seen), f"Missing {owner} entries")
     require(all(name in tools for name in MANAGED), "Missing mise tools")
@@ -62,24 +73,21 @@ def inventory():
 
 def check():
     paths = run("git", "ls-files", "-z").split("\0")
-    yaml = []
     for name in filter(None, paths):
         path = ROOT / name
         if path.suffix == ".toml":
-            with path.open("rb") as stream:
-                tomllib.load(stream)
+            read_toml(path)
         elif path.suffix in {".yml", ".yaml"}:
-            yaml.append(path)
+            run("ruby", "-ryaml", "-e", "YAML.parse_stream(File.read(ARGV[0]))", path, source=name)
         elif path.suffix == ".fish":
-            run("fish", "-n", path)
+            run("fish", "-n", path, source=name)
         elif path.suffix == ".sh":
-            run("sh", "-n", path)
+            run("sh", "-n", path, source=name)
         elif path.suffix == ".zsh" or path.name in {".zshenv", ".zprofile", ".zshrc", ".zpath"}:
-            run("zsh", "-fn", path)
+            run("zsh", "-fn", path, source=name)
         elif path.suffix == ".js":
-            run("node", "--check", path)
-    run("ruby", "-ryaml", "-e", "ARGV.each { |p| YAML.parse_stream(File.read(p)) }", *yaml)
-    run("ruby", "-c", "Brewfile")
+            run("node", "--check", path, source=name)
+    run("ruby", "-c", "Brewfile", source="Brewfile")
     identity()
     inventory()
     print("Configuration syntax and signing defaults passed")
@@ -145,18 +153,18 @@ def preflight(base, target):
     remote = run("git", "remote", "get-url", "--push", "origin")
     public = remote in {"git@github.com:tetzng/dotfiles.git", "https://github.com/tetzng/dotfiles.git"}
     print("Origin", "github.com/tetzng/dotfiles" if public else "custom remote (URL hidden)")
-    print(f"Local comparison {base}..{target} ({revs})")
+    print(f"Local comparison {revs}")
     print("No fetch or push. Uncommitted edits are excluded.")
     failed = False
     commits = run("git", "rev-list", "--reverse", revs, "--").splitlines()
     print(f"{len(commits)} outgoing commits")
     for sha in commits:
-        record = run("git", "show", "-s", "--format=%G?%x00%GP%x00%ae%x00%ce%x00%s", sha)
-        state, fingerprint, author, committer, title = record.split("\0", 4)
+        record = run("git", "show", "-s", "--format=%G?%x00%GP%x00%ae%x00%ce", sha)
+        state, fingerprint, author, committer = record.split("\0", 3)
         signed = state in ("G", "U") and fingerprint == key
         ok = signed and author == email and committer == email
         print(sha[:10], "OK" if ok else "CHECK", f"signature={state}",
-              f"author={author == email}", f"committer={committer == email}", title)
+              f"author={author == email}", f"committer={committer == email}")
         failed |= not ok
     if commits:
         print(run("git", "diff", "--stat", f"{start}...{end}", "--"))
@@ -188,5 +196,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, KeyError, ValueError) as error:
         sys.exit(str(error))
