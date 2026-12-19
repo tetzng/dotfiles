@@ -32,6 +32,47 @@ An optional directory argument changes the scope; `!` includes ignored files.
 In search, Enter opens a result, Tab selects multiple results, Ctrl-q sends
 results to quickfix, and Esc closes the window. Previews use saved file contents.
 
+## Search and navigation
+
+| Key or command | Action |
+| --- | --- |
+| Space ff / `:SearchGrep` | Search with a regular expression |
+| Space fF / `:SearchLiteral` | Search for literal text |
+| Space fw | Start a literal search with the current word or Visual selection |
+| Space fp | Reopen the last nonempty query with its original scope and mode |
+| Space fc | Find staged, unstaged and untracked files in the Git worktree |
+| Space fr | Find recent files from this session and Neovim history |
+| Space fb / Space bm | List all / modified buffers, most recently used first |
+| Space fl | Find a line in the current buffer, including unsaved edits |
+| Space q | Open or close the quickfix list |
+| `]q` / `[q` | Use Neovim's next / previous quickfix entry |
+| Space bd | Close the current buffer and keep its splits open |
+| Space bo | Close other unmodified file buffers |
+| Space wz | Maximize the window or restore the previous split sizes in this tab |
+
+Both text searches use smart case. Edit the query in the picker to refine it.
+Enter and Esc keep the query for this Neovim session. Esc leaves the file and
+quickfix list unchanged. The picker skips text results if the file changed
+on disk or the matched lines differ in a loaded buffer. Use Space fl to search
+unsaved text, or Space fp to refresh the query after saving.
+
+Space fc shows the two Git status columns and opens the destination of a rename.
+Modify/delete conflicts appear when the working file is present. The picker
+skips files that disappear before selection.
+
+Space fr combines the 100 most recently visited files in this session, including
+closed files, with Neovim history. It excludes missing paths and common sensitive
+names such as `.env`, `.ssh` and private keys. This filter only applies to Space fr.
+
+Buffer pickers show `[+]` for unsaved changes and reuse the selected buffer.
+Their previews show saved content. Space fl previews a snapshot of the current text
+and discards it on close. It accepts up to 100,000 lines and 8 MiB of text.
+
+Reopening a file restores the last cursor mark when available. An explicit
+line number or search result takes precedence. Space bd and Space bo leave
+modified and pinned buffers open. If splits have changed since zooming,
+Space wz discards the saved sizes and leaves the new layout intact.
+
 ## Explorer
 
 Space e opens the tree and focuses the current file. Space E reveals it again.

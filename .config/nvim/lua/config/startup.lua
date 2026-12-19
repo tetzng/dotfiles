@@ -1,6 +1,24 @@
 local M = {}
 local api = vim.api
 local initialized = false
+local MAX_RECENT = 100
+local recent = {}
+
+local function visit(event)
+  if vim.bo[event.buf].buftype ~= "" then return end
+  vim.b[event.buf].reader_visit = vim.uv.hrtime()
+  local path = api.nvim_buf_get_name(event.buf)
+  if path == "" or path == recent[1] then return end
+  for i, previous in ipairs(recent) do
+    if previous == path then table.remove(recent, i); break end
+  end
+  table.insert(recent, 1, path)
+  recent[MAX_RECENT + 1] = nil
+end
+
+function M.recent_files()
+  return vim.list_slice(recent)
+end
 
 local function search_command(name, mode)
   api.nvim_create_user_command(name, function(command)
@@ -12,9 +30,22 @@ function M.setup()
   if initialized then return end
   initialized = true
   require("config.explorer.buffers").setup()
+  local visits = api.nvim_create_augroup("ReaderVisits", { clear = true })
+  api.nvim_create_autocmd({ "BufEnter", "BufFilePost" }, { group = visits, callback = visit })
+  api.nvim_create_autocmd("BufReadPost", {
+    group = visits,
+    callback = function(event)
+      local buf, opts = event.buf, vim.bo[event.buf]
+      if buf ~= api.nvim_get_current_buf() or opts.buftype ~= "" or opts.binary or vim.wo.diff
+        or opts.filetype:find("commit") or opts.filetype == "gitrebase" then return end
+      local mark = api.nvim_buf_get_mark(buf, '"')
+      if mark[1] >= 1 and mark[1] <= api.nvim_buf_line_count(buf) then api.nvim_win_set_cursor(0, mark) end
+    end,
+  })
 
   search_command("SearchFiles", "files")
   search_command("SearchGrep", "grep")
+  search_command("SearchLiteral", "literal")
 
   api.nvim_create_user_command("Explorer", function(command)
     local explorer = require("config.explorer")

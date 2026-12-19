@@ -57,8 +57,9 @@ end
 local function records(data)
   local result = {}
   for record in data:gmatch("([^%z]+)%z") do
-    local path, line, col, label = record:match("^([^\t]+)\t(%d+)\t(%d+)\t(.*)$")
+    local path, line, col, label = record:match("^([^\t]+)\t(%d+)\t(%d+)\t([^\t]*)")
     assert(path, "malformed candidate")
+    path = path:gsub("^[^:]+:", "")
     result[#result + 1] = path == "!" and { message = label }
       or { path = vim.base64.decode(path), lnum = tonumber(line), col = tonumber(col), label = label }
   end
@@ -171,6 +172,389 @@ local function accept(picker, key)
   vim.api.nvim_chan_send(picker.job, key or "\r")
   wait_for(function() return not vim.api.nvim_win_is_valid(picker.win) end, "picker did not close")
 end
+
+local function keys(sequence)
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(sequence, true, false, true), "xt", false)
+end
+
+test("literal and regex searches differ and both preserve match positions", function()
+  write(project .. "/brackets.txt", "ABC_[word]\nABC_w\n")
+  local matches = source("literal", "ABC_[word]")
+  assert(#matches == 1 and matches[1].lnum == 1 and matches[1].col == 1)
+  matches = source("grep", "ABC_[word]")
+  assert(#matches == 1 and matches[1].lnum == 2 and matches[1].col == 1)
+  vim.api.nvim_cmd({ cmd = "edit", args = { project .. "/src/main.lua" } }, {})
+  keys(" fF")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Literal>") end, "literal picker missing")
+  vim.api.nvim_chan_send(picker.job, "ABC_[word]")
+  wait_for(function() return shown(picker, "brackets.txt:1:1") end, "literal reload failed")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == project .. "/brackets.txt")
+end)
+
+test("word and visual searches seed literal text without changing registers or running shell text", function()
+  vim.api.nvim_cmd({ cmd = "edit", args = { project .. "/src/main.lua" } }, {})
+  vim.api.nvim_win_set_cursor(0, { 2, 3 })
+  keys(" fw")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "main.lua:2:4") and shown(picker, "Literal> search_needle") end,
+    "current word was not searched")
+  accept(picker, "\27")
+  local text = [[a[b] ' $(touch visual_injected)]]
+  write(project .. "/visual.txt", text .. "\nnext line\n")
+  vim.api.nvim_cmd({ cmd = "edit", args = { project .. "/visual.txt" } }, {})
+  vim.fn.setreg("a", "keep this")
+  keys("gg0v$h fw")
+  picker = assert(current_picker())
+  wait_for(function() return shown(picker, "visual.txt:1:1") end, "visual literal search failed")
+  accept(picker, "\27")
+  assert(vim.fn.getreg("a") == "keep this" and vim.fn.filereadable(project .. "/visual_injected") == 0)
+  keys("ggVj fw")
+  picker = assert(current_picker())
+  wait_for(function() return shown(picker, "visual.txt:1:1") end, "multiline visual search failed")
+  accept(picker)
+  assert(vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 1, 0 }))
+end)
+
+test("resume keeps query, mode, explicit scope and ignored flag even after Esc", function()
+  local root = base .. "/scope ' $USER"
+  write(root .. "/.ignore", "skipped.txt\n")
+  write(root .. "/skipped.txt", "special[\n")
+  local original = vim.api.nvim_get_current_buf()
+  vim.api.nvim_cmd({ cmd = "SearchLiteral", args = { root }, bang = true, magic = { file = false } }, {})
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Literal>") end, "literal command did not open")
+  vim.api.nvim_chan_send(picker.job, "special[")
+  wait_for(function() return shown(picker, "skipped.txt:1:1") end, "ignored result missing")
+  accept(picker, "\27")
+  assert(vim.api.nvim_get_current_buf() == original)
+  keys(" fp")
+  picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Literal> special[") and shown(picker, "skipped.txt:1:1") end,
+    "resume lost query, scope or mode")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == root .. "/skipped.txt")
+end)
+
+local function fixture_git(root, command, input)
+  local args = { "git", "--literal-pathspecs", "-C", root, "-c", "user.name=Reader", "-c", "user.email=reader@example.invalid" }
+  vim.list_extend(args, command)
+  local result = vim.system(args, { stdin = input, env = { GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_GLOBAL = "/dev/null" } }):wait()
+  assert(result.code == 0, result.stderr)
+  return result.stdout
+end
+
+test("changed files include worktree, index, untracked paths and only the rename destination", function()
+  local root = base .. "/git ' $USER repo"
+  local function git(...) fixture_git(root, { ... }) end
+  for _, name in ipairs({ "unchanged", "work tree", "index", "removed", "old name" }) do
+    write(root .. "/" .. name, name .. "\n")
+  end
+  git("init", "-b", "main")
+  git("add", ".")
+  git("commit", "-m", "fixture")
+  local renamed = "renamed ' $(touch git_injected)\nfile"
+  git("mv", "old name", renamed)
+  write(root .. "/work tree", "unstaged\n")
+  write(root .. "/index", "staged\n")
+  git("add", "index")
+  assert(vim.uv.fs_unlink(root .. "/removed"))
+  write(root .. "/new/untracked", "untracked\n")
+  local found = {}
+  local result = source("changed", "", false, root)
+  for _, entry in ipairs(result) do
+    assert(not entry.message, entry.message)
+    found[entry.path:sub(#root + 2)] = entry.label:sub(2, 3)
+  end
+  assert(#result == 4 and vim.deep_equal(found, {
+    ["work tree"] = " M", index = "M ", ["new/untracked"] = "??", [renamed] = "R ",
+  }), vim.inspect(found))
+  vim.api.nvim_set_current_buf(vim.fn.bufadd(root .. "/new/untracked"))
+  keys(" fc")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Changes>") end, "changed files picker missing")
+  vim.api.nvim_chan_send(picker.job, "renamed")
+  wait_for(function() return shown(picker, "old name") end, "rename preview missing")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == root .. "/" .. renamed)
+  assert(vim.fn.filereadable(root .. "/git_injected") == 0)
+end)
+
+test("changed files keep readable UD and DU conflicts and omit absent paths", function()
+  local root = base .. "/git conflicts"
+  write(root .. "/ours", "local edit\n")
+  write(root .. "/theirs", "other edit\n")
+  fixture_git(root, { "init", "-b", "main" })
+  local oid = vim.trim(fixture_git(root, { "hash-object", "-w", "ours" }))
+  local index = {}
+  for _, name in ipairs({ "ours", "theirs", "gone" }) do
+    for _, stage in ipairs({ 1, name == "ours" and 2 or 3 }) do
+      index[#index + 1] = ("100644 %s %d\t%s\n"):format(oid, stage, name)
+    end
+  end
+  fixture_git(root, { "update-index", "--index-info" }, table.concat(index))
+  local found = {}
+  for _, item in ipairs(source("changed", "", false, root)) do
+    if item.path then found[vim.fs.basename(item.path)] = item.label:sub(2, 3) end
+  end
+  assert(vim.deep_equal(found, { ours = "UD", theirs = "DU" }), vim.inspect(found))
+end)
+
+test("a vanished file does not replace quickfix or open an empty buffer", function()
+  local target = project .. "/vanishing"
+  write(target, "stale_marker\n")
+  local before = vim.fn.getqflist()
+  local picker = open("files", "vanishing")
+  wait_for(function() return shown(picker, "stale_marker") end, "preview missing")
+  assert(vim.uv.fs_unlink(target))
+  accept(picker, "\17")
+  assert(vim.deep_equal(before, vim.fn.getqflist()) and vim.api.nvim_buf_get_name(0) == project .. "/src/main.lua")
+  assert(notifications[#notifications].message:find("stale", 1, true))
+end)
+
+for _, action in ipairs({ "Enter", "Ctrl-Q" }) do
+  test(action .. " rejects text results after an in-place edit without replacing quickfix", function()
+    local target = project .. "/in-place.txt"
+    write(target, "head\nold_target\n")
+    vim.fn.setqflist({ { filename = project .. "/other.txt", lnum = 1, text = "keep this list" } }, "r")
+    local before = vim.fn.getqflist({ id = 0, items = 0 })
+    local picker = open("grep", "old_target")
+    wait_for(function() return shown(picker, "in-place.txt:2:1") end, "text result missing")
+    local notice_count = #notifications
+    write(target, "head\nnew_target\n")
+    accept(picker, action == "Ctrl-Q" and "\17" or "\r")
+    local after = vim.fn.getqflist({ id = 0, items = 0 })
+    local current = vim.api.nvim_buf_get_name(0)
+    if vim.bo.buftype == "quickfix" then vim.cmd.cclose() end
+    assert(vim.deep_equal(before, after), "quickfix was replaced")
+    assert(current == project .. "/src/main.lua", "jumped to an unrelated line")
+    assert(#notifications > notice_count and notifications[#notifications].message:find("stale", 1, true))
+  end)
+end
+
+for _, action in ipairs({ "Enter", "Ctrl-Q" }) do
+  test(action .. " rejects a text hit shifted by an unsaved insertion", function()
+    local alias = action == "Ctrl-Q"
+    local name, needle = alias and "alias.txt" or "current.txt", alias and "alias_needle" or "current_needle"
+    local path = project .. "/" .. name
+    write(path, "head\n" .. needle .. "\n")
+    local opened = path
+    if alias then
+      opened = project .. "/symbolic link"
+      assert(vim.uv.fs_symlink(path, opened))
+    end
+    vim.api.nvim_cmd({ cmd = "edit", args = { opened } }, {})
+    local buf = vim.api.nvim_get_current_buf()
+    vim.api.nvim_buf_set_lines(buf, 0, 0, false, { "unsaved insertion" })
+    if alias then vim.api.nvim_cmd({ cmd = "edit", args = { project .. "/src/main.lua" } }, {}) end
+    local original = vim.api.nvim_get_current_buf()
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.fn.setqflist({ { bufnr = original, lnum = 1, text = "keep this list" } }, "r")
+    local before = vim.fn.getqflist({ id = 0, items = 0 })
+    keys(alias and " fF" or " ff")
+    local picker = assert(current_picker())
+    wait_for(function() return shown(picker, alias and "Literal>" or "Search>") end, "text picker missing")
+    vim.api.nvim_chan_send(picker.job, needle)
+    wait_for(function() return shown(picker, name .. ":2:1") end, "saved text result missing")
+    local count = #notifications
+    accept(picker, alias and "\17" or "\r")
+    local unchanged = vim.deep_equal(before, vim.fn.getqflist({ id = 0, items = 0 }))
+    local stayed = vim.api.nvim_get_current_buf() == original and vim.api.nvim_win_get_cursor(0)[1] == 1
+    if vim.bo.buftype == "quickfix" then vim.cmd.cclose() end
+    assert(vim.bo[buf].modified and vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] == "unsaved insertion")
+    assert(vim.fn.readfile(path)[1] == "head")
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert(unchanged, "quickfix was replaced")
+    assert(stayed, "jumped to an unrelated line")
+    assert(#notifications > count and notifications[#notifications].message:find("stale", 1, true))
+  end)
+end
+
+test("quickfix keeps unchanged hits in a modified buffer and skips edited lines", function()
+  local path = project .. "/partly edited.txt"
+  write(path, "keep mixed_hit\r\nlose mixed_hit\r\n")
+  vim.api.nvim_cmd({ cmd = "edit", args = { path } }, {})
+  local buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(buf, 1, 2, false, { "unsaved replacement" })
+  local picker = open("grep", "mixed_hit")
+  wait_for(function() return shown(picker, "2/2") end, "both saved hits missing")
+  vim.api.nvim_chan_send(picker.job, "\27a")
+  wait_for(function() return shown(picker, "2/2 (2)") end, "selection missing")
+  accept(picker, "\17")
+  local list = vim.fn.getqflist()
+  if vim.bo.buftype == "quickfix" then vim.cmd.cclose() end
+  assert(vim.bo[buf].modified and vim.fn.readfile(path)[2] == "lose mixed_hit")
+  vim.api.nvim_buf_delete(buf, { force = true })
+  assert(#list == 1 and list[1].bufnr == buf and list[1].lnum == 1 and list[1].col == 6, vim.inspect(list))
+end)
+
+test("accepting a new query before live results refresh does not jump to the old match", function()
+  local picker = open("grep", "oddneedle")
+  wait_for(function() return shown(picker, ":2:4") end, "initial live result missing")
+  accept(picker, "no_match\r")
+  assert(vim.api.nvim_buf_get_name(0) == project .. "/src/main.lua")
+end)
+
+local function candidates(mode)
+  local dir = vim.fn.tempname()
+  assert(vim.uv.fs_mkdir(dir, tonumber("700", 8)))
+  local message = require("config.search.sources").prepare({ mode = mode, temp = dir })
+  assert(not message, message)
+  local input = assert(io.open(dir .. "/input", "rb"))
+  local data = input:read("*a")
+  input:close()
+  vim.fn.delete(dir, "rf")
+  return records(data)
+end
+
+test("recent files keep closed visits with empty ShaDa while skipping missing and sensitive files", function()
+  local dir = base .. "/session visits"
+  local kept, missing, secret = dir .. "/closed notes", dir .. "/missing", dir .. "/.env.test"
+  assert(#vim.v.oldfiles == 0)
+  for _, name in ipairs({ missing, secret, kept }) do
+    write(name, "session_notes\n")
+    vim.api.nvim_cmd({ cmd = "edit", args = { name } }, {})
+    keys(" bd")
+  end
+  assert(vim.uv.fs_unlink(missing))
+  local visits = {}
+  for _, item in ipairs(candidates("recent")) do
+    if vim.startswith(item.path, dir) then visits[#visits + 1] = item.path end
+  end
+  assert(vim.deep_equal(visits, { kept }), vim.inspect(visits))
+  keys(" fr")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Recent>") end, "recent picker missing")
+  vim.api.nvim_chan_send(picker.job, "closed notes")
+  wait_for(function() return shown(picker, "session_notes") end, "closed file missing")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == kept)
+end)
+
+test("recent files skip sensitive, aliased, missing and duplicate paths", function()
+  local history = base .. "/history"
+  local ordinary = history .. "/reading notes.txt"
+  local denied = { ".env", ".env.local", ".ssh/config", "id_ed25519", "private.pem", "credentials.json", ".secrets.zsh" }
+  write(ordinary, "recent_preview\n")
+  local old = { ordinary, ordinary, history .. "/missing", history .. "/alias" }
+  for _, name in ipairs(denied) do
+    write(history .. "/" .. name, "private\n")
+    old[#old + 1] = history .. "/" .. name
+  end
+  assert(vim.uv.fs_symlink(history .. "/.env", history .. "/alias"))
+  vim.g.test_oldfiles = old
+  vim.cmd("call extend(v:oldfiles, g:test_oldfiles)")
+  local count = 0
+  for _, item in ipairs(candidates("recent")) do
+    if vim.startswith(item.path, history) then
+      assert(item.path == ordinary, item.path)
+      count = count + 1
+    end
+  end
+  assert(count == 1, "duplicate or missing recent file")
+  keys(" fr")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Recent>") end, "recent picker missing")
+  vim.api.nvim_chan_send(picker.job, "reading notes")
+  wait_for(function() return shown(picker, "recent_preview") end, "recent preview missing")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == ordinary)
+end)
+
+test("buffer picker follows most recent visits and reuses the modified buffer", function()
+  local first, second = base .. "/first buffer", base .. "/second buffer"
+  write(first, "one\n")
+  write(second, "two\n")
+  vim.api.nvim_cmd({ cmd = "edit", args = { first } }, {})
+  local buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_cmd({ cmd = "edit", args = { second } }, {})
+  local other = vim.api.nvim_get_current_buf()
+  vim.api.nvim_set_current_buf(buf)
+  local list = candidates("buffers")
+  assert(list[1].path == first and list[2].path == second, vim.inspect(list))
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "unsaved one" })
+  vim.api.nvim_set_current_buf(other)
+  keys(" fb")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Buffers>") end, "buffer picker missing")
+  vim.api.nvim_chan_send(picker.job, "first buffer")
+  wait_for(function() return shown(picker, "[+] first buffer") end, "modified marker missing")
+  accept(picker)
+  assert(vim.api.nvim_get_current_buf() == buf and vim.bo.modified and vim.api.nvim_get_current_line() == "unsaved one")
+  vim.api.nvim_set_current_buf(other)
+  keys(" bm")
+  picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Modified>") and shown(picker, "1/1") end, "modified filter failed")
+  accept(picker, "\17")
+  local qf = vim.fn.getqflist()
+  assert(#qf == 1 and qf[1].bufnr == buf and vim.fn.readfile(first)[1] == "one")
+  vim.cmd.cclose()
+  vim.api.nvim_buf_delete(buf, { force = true })
+end)
+
+test("line search previews and jumps to unsaved lines in an unnamed buffer", function()
+  vim.cmd.enew()
+  local buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "unsaved_context", "body", "needle unsaved", "after" })
+  keys(" fl")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Lines>") end, "line picker missing")
+  vim.api.nvim_chan_send(picker.job, "needle")
+  wait_for(function() return shown(picker, "1/4") and shown(picker, "unsaved_context") end, "unsaved preview missing")
+  accept(picker)
+  assert(vim.api.nvim_get_current_buf() == buf and vim.bo.modified)
+  assert(vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 3, 0 }))
+  keys(" fp")
+  picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Lines> needle") and shown(picker, "1/4") end, "line query resume failed")
+  accept(picker, "\17")
+  local qf = vim.fn.getqflist()
+  assert(#qf == 1 and qf[1].bufnr == buf and qf[1].lnum == 3)
+  vim.cmd.cclose()
+  keys(" fl")
+  picker = assert(current_picker())
+  wait_for(function() return shown(picker, "needle unsaved") end, "line search result missing")
+  vim.api.nvim_buf_set_lines(buf, 0, 1, false, { "another change" })
+  accept(picker)
+  assert(vim.api.nvim_win_get_cursor(0)[1] == 3 and notifications[#notifications].message:find("stale", 1, true))
+  vim.api.nvim_buf_delete(buf, { force = true })
+end)
+
+test("wiped picker targets are not recreated on selection", function()
+  local path = base .. "/closing buffer"
+  write(path, "wipe_me\n")
+  vim.api.nvim_cmd({ cmd = "edit", args = { path } }, {})
+  local victim = vim.api.nvim_get_current_buf()
+  vim.cmd.enew()
+  local original = vim.api.nvim_get_current_buf()
+  keys(" fb")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Buffers>") end, "buffer picker missing")
+  vim.api.nvim_chan_send(picker.job, "closing buffer")
+  wait_for(function() return shown(picker, "wipe_me") end, "target missing")
+  vim.api.nvim_buf_delete(victim, {})
+  accept(picker)
+  assert(vim.api.nvim_get_current_buf() == original and vim.fn.bufnr(path) == -1)
+end)
+
+test("a file picker keeps the previous mark and text search overrides it", function()
+  local path = project .. "/marked.txt"
+  write(path, "first\nsecond marked_needle\nthird\nfourth\n")
+  vim.api.nvim_cmd({ cmd = "edit", args = { path } }, {})
+  vim.api.nvim_win_set_cursor(0, { 4, 2 })
+  keys(" bd")
+  local picker = open("files", "marked.txt")
+  wait_for(function() return shown(picker, "marked_needle") end, "marked file preview missing")
+  accept(picker)
+  assert(vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 4, 2 }), vim.inspect(vim.api.nvim_win_get_cursor(0)))
+  vim.cmd.enew()
+  keys(" bo")
+  picker = open("grep", "marked_needle")
+  wait_for(function() return shown(picker, "marked.txt:2:8") end, "marked result missing")
+  accept(picker)
+  assert(vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 2, 7 }))
+end)
 
 test("real fzf preview and selection safely open an unusual filename", function()
   local picker = open("files", "odd")
