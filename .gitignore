@@ -87,6 +87,7 @@
 !/tests/
 !/tests/fish/
 !/tests/fish/config_test.fish
+!/tests/fish/navigation_test.fish
 !/tests/fish/update_all_test.fish
 !/AquaSKK
 !/AquaSKK/**
