@@ -26,10 +26,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y fish zsh shellcheck
       - name: Check tracked configuration
+        shell: bash
         run: |
           ./dotfiles check
           python3 tests/test_dotfiles.py
-          shellcheck .config/nvim/tests/run.sh .config/prompt/build.sh
+          git ls-files -z '*.sh' | xargs -0 shellcheck
       - name: Test the Go prompt
         working-directory: .config/prompt
         run: |
@@ -61,7 +62,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install command-line tools
-        run: brew install fish fd fzf ripgrep bat neovim
+        run: brew install go fish fd fzf ripgrep bat neovim
       - name: Exercise fish and zsh
         run: |
           for suite in tests/fish/*_test.fish; do
