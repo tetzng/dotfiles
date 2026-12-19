@@ -31,6 +31,7 @@ local function run(s, generation, cwd, args, callback)
   local argv = { "git", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", cwd }
   vim.list_extend(argv, args)
   local chunks, size, overflow, job = {}, 0, false
+  vim.uv.update_time()
   local ok, result = pcall(vim.system, argv, {
     timeout = 2000,
     stderr = false,

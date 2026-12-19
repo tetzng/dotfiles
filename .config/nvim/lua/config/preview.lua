@@ -59,8 +59,10 @@ function M.json()
   local limit = 8 * 1024 * 1024
   if api.nvim_buf_get_offset(buf, api.nvim_buf_line_count(buf)) > limit then return warn("JSON exceeds 8 MiB.") end
   local output, bytes = {}, 0
+  local input = text(buf, 0)
+  vim.uv.update_time()
   vim.system({ "jq", "-M", "--indent", "2", "." }, {
-    stdin = text(buf, 0), timeout = 2000, stderr = false,
+    stdin = input, timeout = 2000, stderr = false,
     stdout = function(_, data)
       if not data then return end
       bytes = bytes + #data

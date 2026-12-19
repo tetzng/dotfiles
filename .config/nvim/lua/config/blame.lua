@@ -124,6 +124,7 @@ local function run(token, captured, cwd, args, input, callback, output_limit, la
   end
   running.process, job, jobs[running] = result, running, true
   local deadline = vim.uv.new_timer(); running.deadline = deadline
+  vim.uv.update_time()
   deadline:start(2000, 0, function()
     running.expired = true
     stop_job(running)
