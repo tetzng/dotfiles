@@ -9,6 +9,8 @@ test("public settings reject invalid values before applying configuration", func
   assert(available, "settings validation is unavailable")
   for _, fixture in ipairs({
     { "explorer", { icons = "false" }, "explorer.icons" },
+    { "explorer", { follow = { auto_expand = 1 } }, "explorer.follow.auto_expand" },
+    { "explorer", { follow = { collapse = true } }, "explorer.follow.collapse" },
     { "explorer", { git = { enabeld = true } }, "explorer.git.enabeld" },
     { "explorer", { width = -1 }, "explorer.width" },
     { "explorer", { width = 25.5 }, "explorer.width" },
@@ -26,13 +28,17 @@ end)
 if not available then vim.cmd("cquit 1"); return end
 
 test("partial settings retain explicit false and keep independent owned copies", function()
-  local input = { icons = false, git = { enabled = false } }
+  local input = { icons = false, git = { enabled = false }, follow = { enabled = false } }
   local first = preferences.resolve("explorer", input)
   assert(first.icons == false and first.git.enabled == false)
   assert(first.show_hidden == true and first.width == 34 and first.git.poll_interval_ms == 3000)
   first.git.enabled, first.width = true, 88
   assert(input.git.enabled == false and input.width == nil, "caller options were mutated")
   local second = preferences.resolve("explorer", {})
+  assert(not first.follow.enabled and first.follow.auto_expand)
+  assert(vim.deep_equal(second.follow, {
+    enabled = true, auto_expand = true, auto_collapse = false, highlight_current = true, change_root = true,
+  }))
   assert(second.width == 34 and second.git.enabled == true, "defaults were mutated")
 end)
 
@@ -234,9 +240,11 @@ end)
 test("ReaderInfo reports effective states and health covers enabled runtime dependencies", function()
   local snapshot = require("config.info").snapshot()
   assert(snapshot.git and snapshot.markdown and snapshot.explorer and snapshot.ui)
+  assert(snapshot.explorer.follow.enabled and snapshot.explorer.follow.change_root)
   vim.cmd.ReaderInfo()
   local text = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
   assert(text:find("Git signs", 1, true) and text:find("Markdown", 1, true) and text:find("Explorer", 1, true), text)
+  assert(text:find("Explorer follow: on", 1, true) and text:find("highlight_current", 1, true), text)
   assert(not vim.bo.modifiable and vim.bo.buftype == "nofile", "info is not a read-only view")
   vim.cmd.close()
   local records = require("config.health").inspect()

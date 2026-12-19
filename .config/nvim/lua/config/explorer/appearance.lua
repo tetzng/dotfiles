@@ -55,6 +55,7 @@ end
 
 function M.highlights()
   local colors = require("config.theme").palette()
+  vim.api.nvim_set_hl(0, "ExplorerCurrentFile", { bg = colors.surface1 })
   local palette = { Blue = colors.blue, Yellow = colors.yellow, Red = colors.red, Teal = colors.teal,
     Peach = colors.peach, Mauve = colors.mauve, Pink = colors.pink, Green = colors.green,
     Muted = vim.o.background == "light" and colors.overlay2 or colors.overlay1 }
