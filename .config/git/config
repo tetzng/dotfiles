@@ -17,7 +17,6 @@
 
 [pull]
 	ff = only
-	rebase = true
 
 [init]
 	defaultBranch = main
@@ -79,7 +78,7 @@
 	patternType = perl
 
 [branch]
-	sort = committerdate
+	sort = -committerdate
 
 # [feature]
 # 	experimental = true
