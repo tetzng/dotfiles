@@ -30,12 +30,17 @@ end
 local function wrap(event)
   if vim.w.reader_view and vim.w.reader_view.buf ~= event.buf then vim.w.reader_view = nil end
   if not M.editor() or vim.w.reader_view then return end
-  local win = api.nvim_get_current_win()
-  if event.event == "BufWinEnter" and vim.b.reader_wrap_win == win then return end
+  local win = tostring(api.nvim_get_current_win())
+  local windows = vim.b.reader_wrap_windows or {}
+  if event.event == "BufWinEnter" and windows[win] then return end
   local prose = (vim.bo.filetype == "markdown" or vim.bo.filetype == "text")
     and not require("config.files").large_size(0)
   vim.wo[0][0].wrap, vim.wo[0][0].linebreak = prose, prose
-  vim.b.reader_wrap_win = win
+  for id in pairs(windows) do
+    if not api.nvim_win_is_valid(tonumber(id)) then windows[id] = nil end
+  end
+  windows[win] = true
+  vim.b.reader_wrap_windows = windows
 end
 
 function M.setup()

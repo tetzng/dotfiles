@@ -175,6 +175,23 @@ test("only prose wraps by default and the cursor line follows the active editor"
   vim.cmd.only()
 end)
 
+test("prose defaults preserve independent wrap choices when a file is revisited across splits", function()
+  local first = api.nvim_get_current_win()
+  local notes = edit("split notes.txt")
+  vim.cmd("setlocal nowrap nolinebreak")
+  edit("split code.lua")
+  vim.cmd.vsplit()
+  local second = api.nvim_get_current_win()
+  api.nvim_set_current_buf(notes)
+  assert(vim.wo.wrap and vim.wo.linebreak)
+  api.nvim_set_current_win(first)
+  api.nvim_set_current_buf(notes)
+  local kept = not vim.wo.wrap and not vim.wo.linebreak
+  assert(vim.wo[second].wrap and vim.wo[second].linebreak)
+  vim.cmd.only()
+  assert(kept, "the second split reset the first split's settings")
+end)
+
 test("relative numbers return after Esc or Ctrl-C leaves Insert or Replace mode", function()
   edit("numbers.txt")
   assert(vim.wo.number and not vim.wo.relativenumber)
