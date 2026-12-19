@@ -9,7 +9,7 @@ git init -q -b main "$sandbox/repo space"; or exit 1
 cd "$sandbox/repo space"; or exit 1
 git config user.name Fixture
 git config user.email fixture@example.invalid
-echo initial >'file [1]'
+printf 'initial\nsecond\nthird' >'file [1]'
 echo original >'file 1'
 git add .
 git commit -qm 'initial commit'; or exit 1
@@ -57,6 +57,34 @@ for mode in issue pr run
 end
 set -gx FZF_DEFAULT_OPTS '--filter=missing'
 ghpick issue; and exit 1
+git remote add origin git@github.com:example/repository.git
+set -l head (git rev-parse HEAD)
+set -l url "https://github.com/example/repository/blob/$head/file%20%5B1%5D"
+test (ghlink --print '../file [1]') = "$url"; or exit 1
+test (ghlink --print '../file [1]' 1 3) = "$url#L1-L3"; or exit 1
+test (ghlink --print '../file [1]' 2) = "$url#L2"; or exit 1
+function pbcopy
+    command cat >"$PWD/clipboard"
+end
+ghlink '../file [1]' 2; or exit 1
+test (cat clipboard) = "$url#L2"; or exit 1
+ghlink '../file [1]' 4 2>/dev/null; and exit 1
+ghlink '../file [1]' 9 5 2>/dev/null; and exit 1
+ghlink '../file [1]' 0 2>/dev/null; and exit 1
+ghlink "../$unusual" 2>/dev/null; and exit 1
+test (cat clipboard) = "$url#L2"; or exit 1
+git remote set-url origin https://github.com/example/repository
+set -l odd '日本 #%.txt'
+printf 'one\n' >"$odd"
+git add -- "$odd"
+git commit -qm 'add a path with punctuation'; or exit 1
+set head (git rev-parse HEAD)
+test (ghlink --print "$odd") = "https://github.com/example/repository/blob/$head/sub/%E6%97%A5%E6%9C%AC%20%23%25.txt"; or exit 1
+git replace "$head" (git rev-parse HEAD^); or exit 1
+test (ghlink --print "$odd") = "https://github.com/example/repository/blob/$head/sub/%E6%97%A5%E6%9C%AC%20%23%25.txt"; or exit 1
+git remote set-url origin https://example.invalid/example/repository
+ghlink "$odd" 2>/dev/null; and exit 1
+test (cat clipboard) = "$url#L2"; or exit 1
 cd "$root"; or exit 1
 command rm -rf -- "$sandbox"
-echo 'File diffs, history, stash, GitHub selection and cancellation passed'
+echo 'File diffs, history, stash, GitHub selection, permalinks and cancellation passed'
