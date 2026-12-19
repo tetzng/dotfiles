@@ -483,6 +483,35 @@ begin
         "$section_text" pez
 end
 
+begin
+    __test_reset
+    set -l plan (update_all --dry-run --cleanup --except tldr --except gh | string collect)
+    __test_equal 'preview does not execute commands' (count $__test_calls) 0
+    __test_contains 'preview includes requested cleanup' "$plan" 'brew cleanup'
+    __test_contains 'preview includes runtime upgrades' "$plan" 'upgrade --yes'
+    __test_not_contains 'preview excludes selected sections' "$plan" 'tldr --update'
+    __test_not_contains 'preview excludes multiple sections' "$plan" 'extension upgrade'
+    update_all --check >/dev/null
+    __test_equal 'checks available commands' $status 0
+    __test_equal 'check never updates' (count $__test_calls) 0
+
+    update_all --outdated >/dev/null
+    __test_equal 'queries supported sections without installing' (string join ' | ' -- $__test_calls) \
+        "brew outdated --verbose | rustup check | gh extension upgrade --all --dry-run | mise -C $HOME outdated"
+
+    __test_reset
+    update_all --only brew --versions >/dev/null
+    __test_equal 'inventory surrounds actual updates' (string join ' | ' -- $__test_calls) \
+        'brew list --versions | brew update | brew upgrade | brew list --versions'
+
+    __test_reset
+    for pair in '--only brew --except brew' '--except unknown' '--dry-run --versions' '--check --cleanup' '--outdated --dry-run'
+        update_all (string split ' ' -- "$pair") >/dev/null 2>&1
+        __test_equal "rejects $pair" $status 2
+    end
+    __test_equal 'invalid options never execute' (count $__test_calls) 0
+end
+
 if test $__test_failures -gt 0
     printf '%d test assertion(s) failed\n' $__test_failures >&2
     exit 1

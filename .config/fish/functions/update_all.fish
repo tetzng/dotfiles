@@ -1,17 +1,18 @@
 function __update_all_command --argument-names verbose
     set -e argv[1]
 
-    if test "$verbose" = true
+    if test "$verbose" != false
         set -l escaped_argv (string escape -- $argv)
         printf '  $ %s\n' (string join ' ' -- $escaped_argv)
     end
 
+    string match -q 'preview*' -- "$verbose"; and return 0
     $argv
 end
 
 function __update_all_brew --argument-names verbose cleanup
     set -l verbose_args
-    if test "$verbose" = true
+    if contains -- "$verbose" true preview-verbose
         set verbose_args --verbose
     end
 
@@ -28,7 +29,7 @@ end
 
 function __update_all_rustup --argument-names verbose
     set -l verbose_args
-    if test "$verbose" = true
+    if contains -- "$verbose" true preview-verbose
         set verbose_args --verbose
     end
 
@@ -49,7 +50,7 @@ end
 
 function __update_all_mise --argument-names verbose
     set -l verbose_args
-    if test "$verbose" = true
+    if contains -- "$verbose" true preview-verbose
         set verbose_args --verbose
     end
 
@@ -74,6 +75,34 @@ function __update_all_mise --argument-names verbose
     return $upgrade_status
 end
 
+function __update_all_outdated --argument-names section
+    switch $section
+        case brew
+            HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --verbose
+        case mise
+            mise -C "$HOME" outdated
+        case gh
+            gh extension upgrade --all --dry-run
+        case rustup
+            rustup check
+    end
+end
+
+function __update_all_versions --argument-names section
+    switch $section
+        case brew
+            HOMEBREW_NO_AUTO_UPDATE=1 brew list --versions
+        case mise
+            mise -C "$HOME" ls --current --no-header
+        case gh
+            gh extension list
+        case rustup
+            rustup toolchain list
+        case tldr
+            tldr --version
+    end
+end
+
 function __update_all_summary --argument-names succeeded skipped failed
     set -e argv[1..3]
 
@@ -96,6 +125,11 @@ function __update_all_help
         '  -f, --fail-fast     Stop after the first failed section' \
         '  -h, --help          Show this help' \
         '  -o, --only SECTION  Run only a section; may be repeated' \
+        '  -n, --dry-run       Print the plan without executing any command' \
+        '  -x, --except NAME   Exclude a section (repeatable)' \
+        '      --check         Check availability of the selected commands' \
+        '      --outdated      Query available updates without installing' \
+        '      --versions      Show tool inventories before and after each section' \
         '  -v, --verbose       Print commands, durations, and native verbose output' \
         '' \
         'Sections:' \
@@ -103,7 +137,8 @@ function __update_all_help
 end
 
 function update_all --description "Update some common tools and packages"
-    argparse c/cleanup f/fail-fast h/help 'o/only=+' v/verbose -- $argv
+    argparse -x only,except -x dry-run,outdated,check,versions -x cleanup,check,outdated \
+        c/cleanup f/fail-fast h/help 'o/only=+' 'x/except=+' n/dry-run check outdated versions v/verbose -- $argv
     or return
 
     if set -q _flag_help
@@ -126,8 +161,8 @@ function update_all --description "Update some common tools and packages"
 
     set -l all_sections brew rustup tldr gh mise completions
 
-    if set -q _flag_only
-        for requested_section in $_flag_only
+    if set -q _flag_only; or set -q _flag_except
+        for requested_section in $_flag_only $_flag_except
             if not contains -- $requested_section $all_sections
                 printf 'update_all: unknown section: %s\n' \
                     "$requested_section" >&2
@@ -143,6 +178,13 @@ function update_all --description "Update some common tools and packages"
 
     for section in $all_sections
         if set -q _flag_only; and not contains -- $section $_flag_only
+            continue
+        end
+
+        contains -- $section $_flag_except; and continue
+        if set -q _flag_outdated; and contains -- $section tldr completions
+            set skipped (math $skipped + 1)
+            set -a summary_details "Skipped: $section (no update query)"
             continue
         end
 
@@ -170,8 +212,8 @@ function update_all --description "Update some common tools and packages"
                 set label mise
         end
 
-        if not type -q $command_name
-            if set -q _flag_only
+        if not set -q _flag_dry_run; and not type -q $command_name
+            if set -q _flag_only; or set -q _flag_check
                 set failed (math $failed + 1)
                 set -a summary_details \
                     "Failed: $label (not found: $command_name)"
@@ -200,8 +242,29 @@ function update_all --description "Update some common tools and packages"
         end
 
         set -l updater "__update_all_$section"
-        $updater $verbose $cleanup
-        set -l section_status $status
+        set -l section_status 0
+        if set -q _flag_check
+            type --short $command_name
+        else if set -q _flag_outdated
+            __update_all_outdated $section
+            set section_status $status
+        else if set -q _flag_dry_run
+            set -l mode preview
+            set -q _flag_verbose; and set mode preview-verbose
+            $updater $mode $cleanup
+            continue
+        else
+            if set -q _flag_versions; and test "$section" != completions
+                echo Before
+                __update_all_versions $section
+            end
+            $updater $verbose $cleanup
+            set section_status $status
+            if set -q _flag_versions; and test "$section" != completions; and test $section_status -ne 130
+                echo After
+                __update_all_versions $section
+            end
+        end
 
         set -l elapsed_seconds 0
         if test "$verbose" = true
@@ -237,6 +300,10 @@ function update_all --description "Update some common tools and packages"
         end
     end
 
+    if set -q _flag_dry_run
+        echo "Preview complete. No updates ran."
+        return 0
+    end
     __update_all_summary $succeeded $skipped $failed $summary_details
 
     if test $failed -gt 0

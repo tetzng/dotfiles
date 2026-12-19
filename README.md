@@ -27,6 +27,13 @@ Open a new shell after changing prompt integrations.
 `update_all` updates Homebrew, Rust, tldr, GitHub CLI extensions, mise, and fish
 completions. Run `update_all --help` for section selection and cleanup options.
 
+Use `update_all --dry-run` to print the update commands without running them.
+Repeat `--except SECTION` to omit sections or use `--only SECTION` to select
+them. `--check` checks command availability. `--outdated` queries Homebrew,
+rustup, gh extensions and mise without installing updates. It may contact
+remote services. Use `--versions` with a real update to print inventories
+before and after each supported section.
+
 ## Keeping tools in sync
 
 Install mise and run `mise install` with this configuration before running
