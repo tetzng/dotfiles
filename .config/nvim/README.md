@@ -7,7 +7,7 @@ It uses Neovim's bundled runtime, Catppuccin, and explicit local Lua modules.
 
 - Neovim 0.12 or later.
 - `rg` and `fzf` for search; `bat` is optional for highlighted previews.
-- Git for change indicators and blame.
+- Git for change indicators, blame, diffs, and history.
 - A Nerd Font for Explorer icons, or `:ExplorerIconsToggle` for plain labels.
 
 ## Keys and commands
@@ -22,7 +22,16 @@ The leader key is Space.
 | Space E / `:ExplorerReveal` | Reveal the current file |
 | `]c` / `[c` | Jump to the next / previous change |
 | Space gp / `:GitPreview` | Preview nearby changes |
+| Space gd / `:GitDiff` | Show all unstaged changes in the saved file |
+| `:GitDiff main` | Compare the saved file with a local revision |
+| Space gs / `:GitStaged` | Show staged changes in this file |
+| Space gh / `:GitHistory` | Pick a commit and read the file at that point |
+| Space gb / `:GitBlame` | Read the author, date, and message for the current line |
+| Space gy / `:GitPermalink` | Copy a GitHub link to the current line or Visual selection |
 | `:GitBlameToggle` | Toggle current-line blame |
+| Space mt / `:MarkdownHeadings` | Jump to a Markdown heading |
+| Space mo / `:MarkdownOpen` | Follow a local Markdown link under the cursor |
+| Space fs / `:ReaderSymbols` | Pick a function, method, or class in this buffer |
 | `:MarkdownToggle` | Toggle decoration in the current buffer |
 | `:ReaderInfo` | Inspect effective settings and feature status |
 | `:checkhealth config` | Check dependencies and configuration |
@@ -126,8 +135,39 @@ copies / cuts / pastes. Operations preserve unsaved buffers and reject conflicts
 `stdpath('data')/explorer-trash`; `u` or `:ExplorerRestore` restores it.
 Moves and trash operations require the same filesystem.
 
-Git line signs compare the current buffer with the index. Blame is shown for
-saved, attributable lines. These views do not stage, reset, or commit changes.
+## Git inspection
+
+Signs and Space gp compare the current buffer with the index, including unsaved
+edits. Space gd compares the index with the file on disk. `:GitDiff {ref}`
+accepts a local branch, tag, or commit. Space gs compares HEAD with the index.
+
+Space gh lists up to 100 commits and follows renames detected by Git.
+Space gb works on saved, attributable lines, even with inline blame disabled.
+Press `q` or Esc to close a read-only view. Git output is limited to 1 MiB
+per command and views to 20,000 lines. Saved-file diffs skip files with Git
+filters or working-tree encoding conversions. These commands never fetch,
+stage, reset, or commit changes.
+
+Space gy copies a link pinned to the full local HEAD commit using the GitHub
+SSH or HTTPS URL of `origin`. The link omits credentials. It uses the current
+text register and supports a line range such as `:2,5GitPermalink`.
+Saved lines can move if they still map to one contiguous range in HEAD.
+Unsaved changes, new lines, and ambiguous ranges leave the register untouched.
+The command does not check whether the commit has been pushed.
+
+## Document navigation
+
+Space mt lists headings marked with hashes or underlines. Space mo follows
+inline links such as `[Setup](../guide.md#setup)` and simple heading anchors.
+Both commands ignore fenced code. Links resolve relative to the document and
+stay within the Git root, including when following symbolic links. Outside Git,
+the working directory sets the boundary if it contains the document.
+Otherwise the boundary is the document's directory.
+
+Space fs uses the available Tree-sitter parser to find named definitions,
+including Lua methods and C structures. Results depend on the language grammar.
+These commands inspect unsaved text up to 5,000 lines and 512 KiB. If a parser
+is unavailable, editing and saving still work. The reader installs no parsers.
 
 ## Settings
 
@@ -140,7 +180,8 @@ reports the invalid key and starts with the default settings.
 | --- | --- |
 | Editor options, leader key, and Neovide appearance | [options.lua](lua/config/options.lua) |
 | Navigation, editing, search, and Explorer shortcuts | [keymaps.lua](lua/config/keymaps.lua) |
-| Git navigation and preview shortcuts | [git.lua](lua/config/git.lua) |
+| Git inspection and document navigation shortcuts | [reader.lua](lua/config/reader.lua) |
+| Git hunk navigation and preview shortcuts | [git.lua](lua/config/git.lua) |
 | Commands that load search, Explorer, or Markdown on demand | [startup.lua](lua/config/startup.lua) |
 | Color palettes and highlight updates | [theme.lua](lua/config/theme.lua) |
 | Defaults and validation rules | [preferences.lua](lua/config/preferences.lua) |

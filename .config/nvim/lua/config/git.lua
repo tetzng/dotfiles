@@ -27,13 +27,13 @@ local function reason(buf, s, message, branch)
 end
 
 local function run(s, generation, cwd, args, callback)
-  local argv = { "git", "--no-optional-locks", "--literal-pathspecs", "-C", cwd }
+  local argv = { "git", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", cwd }
   vim.list_extend(argv, args)
   local chunks, size, overflow, job = {}, 0, false
   local ok, result = pcall(vim.system, argv, {
     timeout = 2000,
     stderr = false,
-    env = { GIT_TERMINAL_PROMPT = "0" },
+    env = { GIT_TERMINAL_PROMPT = "0", GIT_NO_LAZY_FETCH = "1" },
     stdout = function(err, data)
       if err then overflow = true end
       if not data then return end

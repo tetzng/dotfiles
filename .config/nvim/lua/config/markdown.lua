@@ -291,7 +291,7 @@ request = function(buf)
       return
     end
     local available, parser = pcall(vim.treesitter.get_parser, buf, "markdown")
-    if not available or not vim.treesitter.language.add("markdown_inline") then
+    if not available or not parser or not vim.treesitter.language.add("markdown_inline") then
       status(buf, false, "Bundled Markdown parsers are unavailable")
       state.tick = tick
       return
