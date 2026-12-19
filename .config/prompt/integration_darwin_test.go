@@ -215,8 +215,9 @@ func TestShellVirtualEnvironment(t *testing.T) {
 func TestShellBatteryThresholdAndState(t *testing.T) {
 	f := shellFixture(t)
 	for _, tc := range [][3]string{{"50", "discharging", "󰂃 50%"}, {"32", "charging", "󰂄 32%"}, {"51", "discharging", ""}, {"0", "discharging", "󰂎 0%"}} {
-		f.cli("pmset", fmt.Sprintf("printf '%%s\\n' ' -InternalBattery-0 %s%%; %s; 0:30 remaining present: true'", tc[0], tc[1]))
+		f.warmedCLI("pmset", fmt.Sprintf("printf '%%s\\n' ' -InternalBattery-0 %s%%; %s; 0:30 remaining present: true'", tc[0], tc[1]))
 		for _, shell := range shells {
+			t.Logf("Checking %s at %s%% while %s", shell, tc[0], tc[1])
 			out := f.render(shell)
 			if tc[2] != "" {
 				mustContain(t, out, tc[2])
@@ -229,9 +230,10 @@ func TestShellBatteryThresholdAndState(t *testing.T) {
 
 func TestShellBatteryWithinBudget(t *testing.T) {
 	f := shellFixture(t)
-	f.cli("pmset", `/bin/sleep 0.2
+	f.warmedCLI("pmset", `/bin/sleep 0.2
 printf '%s\n' ' -InternalBattery-0 40%; discharging; 0:30 remaining present: true'`)
 	for _, shell := range shells {
+		t.Logf("Checking %s with a delayed battery reading", shell)
 		mustContain(t, f.render(shell), "󰂃 40%")
 	}
 }
