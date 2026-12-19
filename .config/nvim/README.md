@@ -199,6 +199,14 @@ including Lua methods and C structures. Results depend on the language grammar.
 These commands inspect unsaved text up to 5,000 lines and 512 KiB. If a parser
 is unavailable, editing and saving still work. The reader installs no parsers.
 
+Space us (`:ScopeToggle`) shows the file path, surrounding declarations and
+indent guides. The closest declaration is highlighted. It uses the same
+Tree-sitter parser and size limits as the symbol picker. Space uw
+(`:WhitespaceToggle`) highlights full-width spaces and trailing whitespace
+outside Insert and Replace mode. Both are opt-in for the current view.
+They stop when you leave it or create a window, so a split starts with
+the original display options.
+
 ## Settings
 
 Edit [settings.lua](lua/config/settings.lua) for feature toggles, Explorer layout,

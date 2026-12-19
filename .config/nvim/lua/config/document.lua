@@ -187,6 +187,25 @@ local function symbol(node, language)
   return { row = row + 1, col = col, kind = kind, name = ts.get_node_text(name, 0) }
 end
 
+function M.scope()
+  local language = ts.language.get_lang(vim.bo.filetype)
+  local root = parse(language)
+  if not root then return end
+  local cursor = api.nvim_win_get_cursor(0)
+  local row, col = cursor[1] - 1, cursor[2]
+  local node = root:named_descendant_for_range(row, col, row, col)
+  local names, current = {}, nil
+  while node and #names < 8 do
+    local item = symbol(node, language)
+    if item then
+      current = current or item
+      table.insert(names, 1, vim.fn.strcharpart(item.name, 0, 80))
+    end
+    node = node:parent()
+  end
+  return names, current
+end
+
 function M.symbols()
   local language = ts.language.get_lang(vim.bo.filetype)
   local root = parse(language)
