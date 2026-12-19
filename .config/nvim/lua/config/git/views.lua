@@ -26,6 +26,7 @@ local function read(ctx, args, failure, callback)
     "-c", "diff.autoRefreshIndex=false", "-c", "log.showSignature=false", "-C", ctx.dir }
   vim.list_extend(argv, args)
   local chunks, size, problem = {}, 0, nil
+  vim.uv.update_time()
   local ok, job = pcall(vim.system, argv, {
     cwd = ctx.jj and ctx.dir or nil,
     timeout = 2500,

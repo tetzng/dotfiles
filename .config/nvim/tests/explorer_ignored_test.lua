@@ -151,6 +151,13 @@ test("staged deletions retain their badges when the worktree copy becomes ignore
   assert(ignored(state, isolated .. "/generated/other.txt"))
 end)
 
+test("synchronous work before a refresh does not consume the Git deadline", function()
+  vim.uv.sleep(2100)
+  local state = refresh(root)
+  assert(not state.reason, state.reason)
+  assert(ignored(state, root .. "/tracked-parent/build.log"))
+end)
+
 test("large ignored trees use a directory record without exhausting the status record limit", function()
   local isolated = base .. "/large-ignored-tree"
   init(isolated); write(isolated .. "/.gitignore", "node_modules/\n"); git(isolated, "add", "."); git(isolated, "commit", "-m", "fixture")
