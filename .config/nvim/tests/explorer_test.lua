@@ -615,6 +615,20 @@ test("search from the sidebar uses its root", function()
   assert(sidebar().win == view.win)
 end)
 
+test("subtree searches pass literal directories and restore the editing window", function()
+  local view, origin = start()
+  local search, seen = require("config.search"), {}
+  for _, spec in ipairs({ { "files", "<Space>sf" }, { "grep", "<Space>sg" } }) do
+    local mode, shortcut = unpack(spec)
+    local saved = search[mode]
+    search[mode] = function(opts) seen[mode] = { opts.cwd, vim.api.nvim_get_current_win() } end
+    choose(view, "src/")
+    key(shortcut)
+    search[mode] = saved
+    assert(vim.deep_equal(seen[mode], { root .. "/src", origin }))
+  end
+end)
+
 test("closing the editor first still allows selecting a file and closing the sidebar", function()
   local view, origin = start()
   vim.api.nvim_win_close(origin, true)
