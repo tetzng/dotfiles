@@ -10,6 +10,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -144,6 +145,15 @@ func (f *fixture) cli(name, body string) {
 	f.t.Helper()
 	write(f.t, filepath.Join(f.bin, name), "#!/bin/sh\n"+body+"\n", 0700)
 }
+
+func (f *fixture) warmedCLI(name, body string) {
+	f.t.Helper()
+	f.cli(name, "[ \"$1\" = --warm-up ] && exit 0\n"+body)
+	if _, err := f.command(f.repo, filepath.Join(f.bin, name), "--warm-up"); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
 func (f *fixture) command(cwd string, args ...string) (string, error) {
 	f.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -290,9 +300,9 @@ func TestCollectorFallbacksShareTheTotalBudget(t *testing.T) {
 		} else {
 			body += "exit 1"
 		}
-		f.cli(name, body)
+		f.warmedCLI(name, body)
 	}
-	f.cli("node", "printf v22.7.0")
+	f.warmedCLI("node", "printf v22.7.0")
 	started := time.Now()
 	out := f.collect("fish", f.repo)
 	if time.Since(started) > 1500*time.Millisecond {
@@ -334,18 +344,13 @@ func TestCollectorIncompleteGitAndDisabledFsmonitor(t *testing.T) {
 	// Return the fixed fixture's metadata directly. A shell -> Git exec wrapper
 	// adds cold-start latency to the separate 150 ms root lookup being tested
 	// elsewhere; this case isolates a timed-out status and its branch fallback.
-	f.cli("git", `case "$*" in
+	f.warmedCLI("git", `case "$*" in
   '-c core.fsmonitor=false rev-parse --path-format=absolute --show-toplevel') printf '%s\n' "$PWD" ;;
   '-c core.fsmonitor=false rev-parse --path-format=absolute --absolute-git-dir') printf '%s\n' "$PWD/.git" ;;
   '-c core.fsmonitor=false symbolic-ref --quiet --short HEAD') printf '%s\n' 'prompt-main' ;;
   '-c core.fsmonitor=false status --porcelain=v2 --branch --show-stash --ahead-behind --untracked-files=normal -z') /bin/sleep 2; exit 1 ;;
   *) exit 2 ;;
 esac`)
-	// Warm this newly created script before applying the prompt's deadlines:
-	// macOS's first execution can itself exceed the 150 ms metadata timeout.
-	if _, err := f.command(f.repo, filepath.Join(f.bin, "git"), "-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute", "--show-toplevel"); err != nil {
-		t.Fatal(err)
-	}
 	out := f.collect("fish", f.repo)
 	mustContain(t, out, "prompt-main", "[Git ?]")
 	mustOmit(t, out, "")
@@ -373,11 +378,16 @@ func TestConcurrentPromptCollectors(t *testing.T) {
 		{"rustc", "Cargo.toml", "rustc 1.81.0 (fixture)", "🦀 v1.81.0"},
 	} {
 		write(t, filepath.Join(f.repo, tc[1]), "", 0600)
-		f.cli(tc[0], fmt.Sprintf("printf '%%s\\n' '%s'", tc[2]))
+		f.warmedCLI(tc[0], fmt.Sprintf("printf '%%s\\n' '%s'", tc[2]))
 	}
-	f.cli("pmset", "printf '%s\\n' ' -InternalBattery-0 40%; discharging; 0:30 remaining'")
+	f.warmedCLI("pmset", "printf '%s\\n' ' -InternalBattery-0 40%; discharging; 0:30 remaining'")
 	out := ansi.ReplaceAllString(prompt("fish", f.repo, 2100, 2), "")
-	mustContain(t, out, "prompt-main", "🐹 v1.23.1", " v22.7.0", "🐍 v3.12.4", "💎 v3.3.1", "🦀 v1.81.0", "took 2s", "✦2", "󰂃 40%")
+	mustContain(t, out, "prompt-main", "🐹 v1.23.1", " v22.7.0", "🐍 v3.12.4", "💎 v3.3.1", "🦀 v1.81.0", "took 2s", "✦2")
+	if runtime.GOOS == "darwin" {
+		mustContain(t, out, "󰂃 40%")
+	} else if strings.Contains(out, "40%") {
+		t.Fatalf("unexpected battery output on %s: %q", runtime.GOOS, out)
+	}
 }
 
 func TestCollectorHomeFallback(t *testing.T) {
