@@ -1,9 +1,9 @@
 [tools]
+arbitre = "latest"
 flutter = "latest"
 go = "latest"
 golangci-lint = "latest"
 hadolint = "latest"
-jactionlint = "latest"
 neovim = "latest"
 node = "lts"
 pnpm = "12"
