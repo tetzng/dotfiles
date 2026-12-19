@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-cd -- "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+cd -- "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 mkdir -p bin
 output=$(mktemp "$PWD/bin/.dotfiles-prompt.XXXXXX")
 trap 'rm -f -- "$output"' EXIT HUP INT TERM
