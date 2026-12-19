@@ -31,11 +31,14 @@ test "$PWD" = "$DOTFILES_DEV_ROOT/team"; or exit 1
 function yazi
     set -l file (string replace -- '--cwd-file=' '' "$argv[-1]")
     printf '%s' "$DOTFILES_DEV_ROOT/project one" >"$file"
+    test "$argv[1]" = newline; and echo >>"$file"
     test "$argv[1]" != fail
 end
 y fail; and exit 1
 test "$PWD" = "$DOTFILES_DEV_ROOT/team"; or exit 1
 y; and test "$PWD" = "$first"; or exit 1
+cd "$second"
+y newline; and test "$PWD" = "$first"; or exit 1
 paths | string match -q '*system*'; or exit 1
 whichall fish | string match -q '*fish*'; or exit 1
 cd "$repo"; or exit 1
