@@ -22,6 +22,7 @@
 !/.config/efm-langserver/**
 !/.config/fish
 !/.config/fish/**
+/.config/fish/conf.d/local.fish
 /.config/fish/fish_variables
 /.config/fish/secrets.fish
 /.config/fish/completions/ordo.fish
@@ -30,6 +31,7 @@
 !/.config/gh-dash
 !/.config/ghostty
 !/.config/ghostty/**
+/.config/ghostty/config.local
 !/.config/git
 !/.config/git/config
 !/.config/git/ignore
@@ -43,6 +45,8 @@
 !/.config/lazygit/config.yml
 !/.config/mise
 !/.config/mise/**
+/.config/mise/config.local.toml
+/.config/mise/conf.d/local.toml
 !/.config/nvim
 !/.config/nvim/**
 /.config/nvim/AGENTS.md
@@ -62,12 +66,14 @@
 !/.config/tmux/**
 !/.config/wezterm
 !/.config/wezterm/**
+/.config/wezterm/local.lua
 !/.config/yabai
 !/.config/yabai/**
 !/.config/yazi
 !/.config/yazi/**
 !/.config/zed
 !/.config/zed/*.json
+/.config/zed/local.json
 !/.config/zellij
 !/.config/zellij/**
 !/.config/zsh
