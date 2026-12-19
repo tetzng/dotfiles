@@ -201,6 +201,8 @@ Moves and trash operations require the same filesystem.
 Signs and Space gp compare the current buffer with the index, including unsaved
 edits. Space gd compares the index with the file on disk. `:GitDiff {ref}`
 accepts a local branch, tag, or commit. Space gs compares HEAD with the index.
+Periodic and focus-triggered Git sign refreshes cover the active tab.
+Returning to a tab refreshes its visible buffers, including other splits.
 
 Space gh lists up to 100 commits and follows renames detected by Git.
 Space gb works on saved, attributable lines, even with inline blame disabled.
@@ -218,7 +220,10 @@ The command does not check whether the commit has been pushed.
 
 Use `:GitHunks` for a quickfix list of the most recently computed
 index-to-buffer changes in loaded, listed files in this repository.
-Pending and stale buffer positions are skipped. Start with `:cfirst`,
+Neovim checks the cached hunks against the current index in a single
+asynchronous Git call. It skips stale positions and staged snapshots.
+Revisit an inactive buffer to pick up new changes to its index entry.
+Once the result count appears, start with `:cfirst`,
 move with ]q and [q, and use Space q to inspect or close the list.
 Use ]x and [x to jump between conflict markers and highlight them
 until you leave the window.
@@ -256,6 +261,11 @@ Edit [settings.lua](lua/config/settings.lua) for feature toggles, Explorer layou
 Git timing, and color overrides. Restart Neovim and use `:ReaderInfo` to check
 the result. Omitted fields use their defaults. If validation fails, Neovim
 reports the invalid key and starts with the default settings.
+
+`:ReaderInfo` shows the most recent duration across this session for Git
+signs, line blame, Explorer Git status and Markdown parsing and decoration
+building. Timings include asynchronous waits and exclude debounce delays.
+A dash means no completed measurement yet. Press `r` to refresh the report.
 
 | Other changes | File |
 | --- | --- |

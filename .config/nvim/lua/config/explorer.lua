@@ -71,7 +71,7 @@ local function editing_window(view)
   return win
 end
 
-local render, decorate
+local render, decorate, last_ms
 
 local function refresh_git(view)
   view.git = view.git or {}
@@ -85,8 +85,10 @@ local function refresh_git(view)
     end
     return
   end
+  local started = vim.uv.hrtime()
   git.refresh(view.git, view.root, function(changed_status)
     if views[view.buf] ~= view or not visible(view) then return end
+    if view.git.repo and not view.git.reason then last_ms = (vim.uv.hrtime() - started) / 1e6 end
     if view.changes_only or view.hide_ignored then
       if not view.git.repo or view.git.reason then
         view.changes_only, view.hide_ignored = false, false
@@ -840,7 +842,7 @@ function M.status()
   return { icons = options.icons, show_hidden = options.show_hidden, width = options.width,
     git = vim.deepcopy(options.git), follow = vim.deepcopy(options.follow), options = vim.deepcopy(options),
     root = view and view.root, hidden = view and view.hidden, pinned = view and view.pinned,
-    reason = view and view.git and view.git.reason, open = view ~= nil }
+    reason = view and view.git and view.git.reason, open = view ~= nil, last_ms = last_ms }
 end
 
 ---@param opts? ReaderExplorerOptions

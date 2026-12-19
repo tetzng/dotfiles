@@ -9,6 +9,7 @@ local initialized, enabled, inserting = false, options.enabled, false
 local generation, timer, job, target = 0, nil, nil, nil
 local state, attached = { reason = "Not initialized" }, {}
 local jobs = {}
+local last_ms
 local redraw_pending = false
 local MAX_OUTPUT = 64 * 1024
 
@@ -135,7 +136,7 @@ local function label(text, length)
   return safe
 end
 
-local function attribution(output)
+local function attribution(output, started)
   local oid = output:match("^(%x+) %d+ %d+")
   if not oid then suppress("Blame unavailable"); return end
   if oid:match("^0+$") then suppress("Uncommitted line"); return end
@@ -157,6 +158,7 @@ local function attribution(output)
   local success, date = pcall(os.date, "!%Y-%m-%d", timestamp + offset)
   if not success or not date then suppress("Blame unavailable"); return end
   author, summary = label(author, 64), label(summary, 180)
+  last_ms = (vim.uv.hrtime() - started) / 1e6
   publish({ commit = oid, author = author, date = date, summary = summary,
     text = "  " .. author .. " · " .. date .. " · " .. summary })
 end
@@ -178,7 +180,7 @@ local function inspect_head(token, captured, root, relative, text)
         -- --contents invokes clean/process filters even with --no-textconv.
         run(token, captured, root, { "blame", "--line-porcelain", "--no-textconv", "-L",
           tostring(row) .. "," .. tostring(row), commit, "--", relative }, nil, function(blame_code, blame_output)
-            if blame_code ~= 0 then suppress("Blame unavailable") else attribution(blame_output) end
+            if blame_code ~= 0 then suppress("Blame unavailable") else attribution(blame_output, captured.started) end
           end)
       end, lines.max_bytes, "HEAD file too large")
     end)
@@ -187,6 +189,7 @@ end
 
 local function refresh(token, captured)
   if not current(token, captured) then return end
+  captured.started = vim.uv.hrtime()
   local blocked = unavailable(captured)
   if blocked then suppress(blocked); return end
   if vim.fn.executable("git") ~= 1 then suppress("Git unavailable"); return end
@@ -270,6 +273,7 @@ end
 ---@return table
 function M.status()
   local result = vim.deepcopy(state)
+  result.last_ms = last_ms
   result.initialized, result.enabled, result.delay_ms = initialized, enabled, options.delay_ms
   result.options, result.pending = vim.deepcopy(options), timer ~= nil or job ~= nil
   return result

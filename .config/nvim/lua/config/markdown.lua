@@ -6,7 +6,7 @@ local initialized = false
 local options = require("config.preferences").initial("markdown")
 local files = require("config.files")
 local max_lines, max_bytes, max_marks = files.markdown_lines, files.markdown_bytes, 20000
-local refresh, request
+local refresh, request, last_ms
 
 local function colors()
   local light = vim.o.background == "light"
@@ -297,6 +297,7 @@ request = function(buf)
       state.tick = tick
       return
     end
+    local started = vim.uv.hrtime()
     parser:parse(true, function(err)
       vim.schedule(function()
         if not eligible(buf) or buffers[buf] ~= state or tick ~= api.nvim_buf_get_changedtick(buf) then return end
@@ -305,6 +306,7 @@ request = function(buf)
         state.records, state.tick = success and records or nil, tick
         local reason
         if not success then reason = err and "Markdown parsing timed out" or "Decoration budget exceeded" end
+        if success then last_ms = (vim.uv.hrtime() - started) / 1e6 end
         status(buf, success, reason)
         refresh()
       end)
@@ -319,7 +321,7 @@ function M.status()
   return { enabled = options.enabled, options = vim.deepcopy(options), buffer_enabled = active,
     reason = vim.bo[buf].filetype ~= "markdown" and "Not a Markdown buffer"
       or not active and "Disabled in this buffer" or state.reason,
-    rendered = active and state.enabled == true }
+    rendered = active and state.enabled == true, last_ms = last_ms }
 end
 
 function M.toggle()

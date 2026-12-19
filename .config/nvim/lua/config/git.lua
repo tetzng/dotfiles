@@ -3,7 +3,7 @@ local ns = vim.api.nvim_create_namespace("reader_git")
 ---@type ReaderGitOptions
 local options = require("config.preferences").initial("git")
 local states, enabled, initialized = {}, options.enabled, false
-local poll
+local poll, last_ms
 local files = require("config.files")
 local MAX_BYTES, MAX_LINES = files.max_bytes, files.max_lines
 
@@ -69,7 +69,7 @@ local function line_text(buf)
   return text
 end
 
-local function paint(buf, s, baseline, text, branch)
+local function paint(buf, s, baseline, text, branch, started)
   if not valid(buf) then return end
   if not vim.bo[buf].binary then
     local encoding = vim.bo[buf].fileencoding
@@ -128,6 +128,7 @@ local function paint(buf, s, baseline, text, branch)
   end
   vim.b[buf].reader_git = counts
   vim.cmd.redrawstatus()
+  last_ms = (vim.uv.hrtime() - started) / 1e6
 end
 
 local function refresh(buf)
@@ -138,6 +139,7 @@ local function refresh(buf)
   local name = vim.api.nvim_buf_get_name(buf)
   if name ~= s.name then s.root = nil end
   if vim.bo[buf].buftype ~= "" or name == "" then reason(buf, s, "Not a file"); return end
+  local started = vim.uv.hrtime()
   local text = line_text(buf)
   if not text then reason(buf, s, "Buffer too large"); return end
   local directory = vim.uv.fs_realpath(vim.fs.dirname(name))
@@ -172,8 +174,8 @@ local function refresh(buf)
           if large then reason(buf, s, "Index file too large", branch)
           elseif blob_code ~= 0 then reason(buf, s, "Index content unavailable", branch)
           else
-            s.tick = tick
-            paint(buf, s, blob, text, branch)
+            s.tick, s.relative, s.index = tick, relative, index
+            paint(buf, s, blob, text, branch, started)
           end
         end)
       end)
@@ -237,34 +239,62 @@ local function navigate(direction)
   vim.api.nvim_win_set_cursor(0, { row, 0 })
 end
 
+local listing = { generation = 0 }
+
+local function list_key()
+  return vim.fn.getqflist({ id = 0, changedtick = 0 })
+end
+
 local function project_hunks()
-  local current = states[vim.api.nvim_get_current_buf()]
-  local old = vim.fn.getqflist({ context = 0 }).context
-  local own = old == "reader.git.hunks"
+  cancel(listing)
+  local source = vim.api.nvim_get_current_buf()
+  local current = states[source]
+  local previous = list_key()
+  local own = vim.fn.getqflist({ context = 0 }).context == "reader.git.hunks"
   local function empty(message)
     if own then vim.fn.setqflist({}, "r", { items = {}, title = "Loaded Git changes" }) end
     vim.notify(message)
   end
-  if not enabled or not current or not current.root or current.name ~= vim.api.nvim_buf_get_name(0) then
+  if not enabled or not current or not current.root or current.name ~= vim.api.nvim_buf_get_name(source) then
     return empty("No project Git snapshot available.")
   end
-  local items = {}
+  local root = current.root
+  local function eligible(buf, s)
+    return valid(buf) and vim.bo[buf].buflisted and s.root == root and #s.hunks > 0
+      and s.tick == vim.api.nvim_buf_get_changedtick(buf) and s.name == vim.api.nvim_buf_get_name(buf)
+  end
+  local args, candidates = { "ls-files", "--stage", "-z", "--" }, {}
   for buf, s in pairs(states) do
-    if valid(buf) and vim.bo[buf].buflisted and s.root == current.root and s.tick == vim.api.nvim_buf_get_changedtick(buf)
-      and s.name == vim.api.nvim_buf_get_name(buf) then
-      for _, h in ipairs(s.hunks) do
-        local row = math.max(1, math.min(vim.api.nvim_buf_line_count(buf), h[3]))
-        items[#items + 1] = { bufnr = buf, lnum = row, col = 1, text = ("Index to buffer  -%d +%d"):format(h[2], h[4]) }
-      end
+    if eligible(buf, s) then
+      args[#args + 1] = s.relative
+      candidates[buf] = s
     end
   end
-  if #items == 0 then return empty("No current changes in loaded project files.") end
-  table.sort(items, function(a, b)
-    if a.bufnr == b.bufnr then return a.lnum < b.lnum end
-    return states[a.bufnr].name < states[b.bufnr].name
+  local no_changes = "No current changes in loaded project files."
+  if not next(candidates) then return empty(no_changes) end
+  run(listing, listing.generation, root, args, function(code, index, large)
+    if source ~= vim.api.nvim_get_current_buf() or states[source] ~= current
+      or current.root ~= root or current.name ~= vim.api.nvim_buf_get_name(source)
+      or not vim.deep_equal(previous, list_key()) then return end
+    if code ~= 0 or large then return empty("Could not verify the Git index.") end
+    local tracked, items = {}, {}
+    for entry in index:gmatch("[^%z]+") do tracked[entry .. "\0"] = true end
+    for buf, s in pairs(candidates) do
+      if states[buf] == s and eligible(buf, s) and tracked[s.index] then
+        for _, h in ipairs(s.hunks) do
+          local row = math.max(1, math.min(vim.api.nvim_buf_line_count(buf), h[3]))
+          items[#items + 1] = { bufnr = buf, lnum = row, col = 1, text = ("Index to buffer  -%d +%d"):format(h[2], h[4]) }
+        end
+      end
+    end
+    if #items == 0 then return empty(no_changes) end
+    table.sort(items, function(a, b)
+      if a.bufnr == b.bufnr then return a.lnum < b.lnum end
+      return states[a.bufnr].name < states[b.bufnr].name
+    end)
+    vim.fn.setqflist({}, own and "r" or " ", { title = "Loaded Git changes", context = "reader.git.hunks", items = items })
+    vim.notify(("%d change locations. Use :cfirst, ]q and [q."):format(#items))
   end)
-  vim.fn.setqflist({}, own and "r" or " ", { title = "Loaded Git changes", context = "reader.git.hunks", items = items })
-  vim.notify(("%d change locations. Use :cfirst, ]q and [q."):format(#items))
 end
 
 local function conflict(backward)
@@ -319,7 +349,7 @@ end
 
 local function visible()
   local seen = {}
-  for _, win in ipairs(vim.api.nvim_list_wins()) do
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     local buf = vim.api.nvim_win_get_buf(win)
     if not seen[buf] then
       seen[buf] = true
@@ -331,6 +361,7 @@ local function visible()
 end
 
 local function set_enabled(value)
+  cancel(listing)
   enabled = value
   stop_timer(poll); poll = nil
   for buf, s in pairs(states) do
@@ -347,7 +378,7 @@ end
 function M.status()
   local current = vim.b.reader_git or {}
   return { enabled = enabled, options = vim.deepcopy(options), reason = not enabled and "Disabled" or current.reason,
-    branch = current.branch, added = current.added, changed = current.changed, removed = current.removed }
+    last_ms = last_ms, branch = current.branch, added = current.added, changed = current.changed, removed = current.removed }
 end
 
 ---@param opts? ReaderGitOptions
@@ -370,11 +401,15 @@ function M.setup(opts)
     group = group, callback = function(event) attach(event.buf) end,
   })
   vim.api.nvim_create_autocmd("FocusGained", { group = group, callback = visible })
+  vim.api.nvim_create_autocmd("TabEnter", { group = group, callback = function()
+    vim.schedule(function() if enabled then visible() end end)
+  end })
   vim.api.nvim_create_autocmd("BufWipeout", { group = group, callback = function(event)
     local s = states[event.buf]; if s then cancel(s); states[event.buf] = nil end
   end })
   vim.api.nvim_create_autocmd("VimLeavePre", { group = group, callback = function()
     stop_timer(poll)
+    cancel(listing)
     for _, s in pairs(states) do cancel(s) end
   end })
   vim.api.nvim_create_user_command("GitRefresh", function() attach(vim.api.nvim_get_current_buf()); refresh(vim.api.nvim_get_current_buf()) end,
