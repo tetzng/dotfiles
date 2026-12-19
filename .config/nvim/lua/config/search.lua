@@ -4,7 +4,7 @@ local paths = require("config.paths")
 local worker = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/search/worker.lua"
 local PRIVATE_DIR_MODE = tonumber("700", 8)
 local active, previous
-local titles = { files = "Files", grep = "Search", literal = "Literal" }
+local titles = { files = "Files", grep = "Search", literal = "Literal", changed = "Changes" }
 
 local function notify(message)
   vim.notify(message, vim.log.levels.WARN, { title = "Search" })
@@ -39,15 +39,19 @@ function M.close()
   if active then cleanup(active) end
 end
 
-local function selected(result)
+local function selected(result, session, query)
   local ending = result:find("\0", 1, true)
   if not ending then return "", {} end
   local action, choices = result:sub(1, ending - 1), {}
+  local live = session.mode == "grep" or session.mode == "literal"
+  local tag, stale = live and vim.fn.sha256(query) or nil, false
   for record in result:sub(ending + 1):gmatch("([^%z]+)%z") do
     local entry = entries.decode(record)
     if entry and entry.message then notify(entry.message)
+    elseif entry and (entry.tag ~= tag or vim.fn.filereadable(entry.path) == 0) then stale = true
     elseif entry then choices[#choices + 1] = entry end
   end
+  if stale then notify("Skipped stale search results. Search again to refresh.") end
   return action, choices
 end
 
@@ -62,8 +66,16 @@ local function open_result(action, choices, root)
     if action == "ctrl-q" then vim.cmd.copen(); return end
   end
   local entry = choices[1]
-  if vim.fn.filereadable(entry.path) == 0 then notify("File not found: " .. entries.display(entry.path)); return end
   local ok, err = pcall(function()
+    if vim.bo.buftype ~= "" then
+      for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        if vim.api.nvim_win_get_config(win).relative == "" and vim.bo[vim.api.nvim_win_get_buf(win)].buftype == "" then
+          vim.api.nvim_set_current_win(win)
+          break
+        end
+      end
+      if vim.bo.buftype ~= "" then vim.cmd.vnew() end
+    end
     local buf = vim.fn.bufadd(entry.path)
     vim.fn.bufload(buf)
     vim.bo[buf].buflisted = true
@@ -95,7 +107,7 @@ local function finish(session, code)
       previous = { mode = session.mode, cwd = session.root, ignored = session.ignored, query = query }
     end
     if not vim.startswith(records, "esc\0") then
-      local action, choices = selected(records)
+      local action, choices = selected(records, session, query)
       open_result(action, choices, session.root)
     end
   elseif code ~= 1 and code ~= 130 then
@@ -107,18 +119,26 @@ local function start(mode, opts)
   opts = opts or {}
   local query = opts.query or ""
   if query:find("%z") or #query > 16384 then notify("Search needs text up to 16 KiB without NUL bytes."); return end
-  local fzf, rg = vim.fn.exepath("fzf"), vim.fn.exepath("rg")
-  if fzf == "" or rg == "" then notify("Search requires rg and fzf. Run :checkhealth config to check dependencies."); return end
+  local fzf = vim.fn.exepath("fzf")
+  local needs_rg = mode == "files" or mode == "grep" or mode == "literal"
+  local rg = needs_rg and vim.fn.exepath("rg") or ""
+  if fzf == "" or (needs_rg and rg == "") or (mode == "changed" and vim.fn.executable("git") == 0) then
+    notify("Missing search dependency. Run :checkhealth config to check dependencies.")
+    return
+  end
   local config = dimensions()
   if not config then notify("Search requires a window of at least 40 columns and 12 lines."); return end
   local root = opts.cwd
   if not root or root == "" then
     local filename = vim.bo.buftype == "" and vim.api.nvim_buf_get_name(0) or ""
-    root = paths.git_root(filename)
-    root = root or vim.fn.getcwd()
+    root = vim.b.explorer_root or paths.git_root(filename) or vim.fn.getcwd()
   end
   root = vim.fs.normalize(vim.fn.fnamemodify(root, ":p"), { expand_env = false })
   if vim.fn.isdirectory(root) == 0 then notify("Search directory not found: " .. entries.display(root)); return end
+  if mode == "changed" then
+    root = paths.git_root(vim.fs.joinpath(root, ".git"))
+    if not root then notify("Not in a Git repository."); return end
+  end
   M.close()
   local session = { temp = vim.fn.tempname(), root = root, origin = vim.api.nvim_get_current_win(),
     mode = mode, ignored = opts.ignored }
@@ -181,6 +201,7 @@ end
 function M.files(opts) start("files", opts) end
 function M.grep(opts) start("grep", opts) end
 function M.literal(opts) start("literal", opts) end
+function M.changed(opts) start("changed", opts) end
 
 function M.word(visual)
   local query

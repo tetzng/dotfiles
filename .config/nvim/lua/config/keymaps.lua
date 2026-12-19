@@ -6,6 +6,7 @@ vim.keymap.set("n", "<leader>fF", "<Cmd>SearchLiteral<CR>", { desc = "Search lit
 vim.keymap.set("n", "<leader>fw", function() require("config.search").word() end, { desc = "Search current word literally" })
 vim.keymap.set("x", "<leader>fw", function() require("config.search").word(true) end, { desc = "Search selection literally" })
 vim.keymap.set("n", "<leader>fp", function() require("config.search").resume() end, { desc = "Resume previous query" })
+vim.keymap.set("n", "<leader>fc", function() require("config.search").changed() end, { desc = "Find changed Git files" })
 vim.keymap.set("n", "<leader>e", "<Cmd>Explorer<CR>", { desc = "Toggle file explorer" })
 vim.keymap.set("n", "<leader>E", "<Cmd>ExplorerReveal<CR>", { desc = "Reveal current file in explorer" })
 

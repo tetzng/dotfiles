@@ -59,6 +59,7 @@ local function records(data)
   for record in data:gmatch("([^%z]+)%z") do
     local path, line, col, label = record:match("^([^\t]+)\t(%d+)\t(%d+)\t(.*)$")
     assert(path, "malformed candidate")
+    path = path:gsub("^%w+:", "")
     result[#result + 1] = path == "!" and { message = label }
       or { path = vim.base64.decode(path), lnum = tonumber(line), col = tonumber(col), label = label }
   end
@@ -234,6 +235,66 @@ test("resume keeps query, mode, explicit scope and ignored flag even after Esc",
     "resume lost query, scope or mode")
   accept(picker)
   assert(vim.api.nvim_buf_get_name(0) == root .. "/skipped.txt")
+end)
+
+test("changed files include worktree, index, untracked paths and only the rename destination", function()
+  local root = base .. "/git ' $USER repo"
+  local function git(...)
+    local args = { "git", "--literal-pathspecs", "-C", root, "-c", "user.name=Reader",
+      "-c", "user.email=reader@example.invalid", ... }
+    local result = vim.system(args, { env = { GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_GLOBAL = "/dev/null" } }):wait()
+    assert(result.code == 0, result.stderr)
+  end
+  for _, name in ipairs({ "unchanged", "work tree", "index", "removed", "old name" }) do
+    write(root .. "/" .. name, name .. "\n")
+  end
+  git("init", "-b", "main")
+  git("add", ".")
+  git("commit", "-m", "fixture")
+  local renamed = "renamed ' $(touch git_injected)\nfile"
+  git("mv", "old name", renamed)
+  write(root .. "/work tree", "unstaged\n")
+  write(root .. "/index", "staged\n")
+  git("add", "index")
+  assert(vim.uv.fs_unlink(root .. "/removed"))
+  write(root .. "/new/untracked", "untracked\n")
+  local found = {}
+  local result = source("changed", "", false, root)
+  for _, entry in ipairs(result) do
+    assert(not entry.message, entry.message)
+    found[entry.path:sub(#root + 2)] = entry.label:sub(2, 3)
+  end
+  assert(#result == 4 and vim.deep_equal(found, {
+    ["work tree"] = " M", index = "M ", ["new/untracked"] = "??", [renamed] = "R ",
+  }), vim.inspect(found))
+  vim.api.nvim_set_current_buf(vim.fn.bufadd(root .. "/new/untracked"))
+  keys(" fc")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Changes>") end, "changed files picker missing")
+  vim.api.nvim_chan_send(picker.job, "renamed")
+  wait_for(function() return shown(picker, "old name") end, "rename preview missing")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == root .. "/" .. renamed)
+  assert(vim.fn.filereadable(root .. "/git_injected") == 0)
+end)
+
+test("a vanished file does not replace quickfix or open an empty buffer", function()
+  local target = project .. "/vanishing"
+  write(target, "stale_marker\n")
+  local before = vim.fn.getqflist()
+  local picker = open("files", "vanishing")
+  wait_for(function() return shown(picker, "stale_marker") end, "preview missing")
+  assert(vim.uv.fs_unlink(target))
+  accept(picker, "\17")
+  assert(vim.deep_equal(before, vim.fn.getqflist()) and vim.api.nvim_buf_get_name(0) == project .. "/src/main.lua")
+  assert(notifications[#notifications].message:find("stale", 1, true))
+end)
+
+test("accepting a new query before live results refresh does not jump to the old match", function()
+  local picker = open("grep", "oddneedle")
+  wait_for(function() return shown(picker, ":2:4") end, "initial live result missing")
+  accept(picker, "no_match\r")
+  assert(vim.api.nvim_buf_get_name(0) == project .. "/src/main.lua")
 end)
 
 test("real fzf preview and selection safely open an unusual filename", function()

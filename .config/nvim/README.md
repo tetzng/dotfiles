@@ -40,10 +40,14 @@ results to quickfix, and Esc closes the window. Previews use saved file contents
 | Space fF / `:SearchLiteral` | Search for literal text |
 | Space fw | Start a literal search with the current word or Visual selection |
 | Space fp | Reopen the last nonempty query with its original scope and mode |
+| Space fc | Find staged, unstaged and untracked files in the Git worktree |
 
 Both text searches use smart case. Edit the query in the picker to refine it.
 Enter and Esc keep the query for this Neovim session. Esc leaves the file and
 quickfix list unchanged.
+
+Space fc shows the two Git status columns and opens the destination of a rename.
+Deleted paths are omitted. The picker skips files that disappear before selection.
 
 ## Explorer
 
