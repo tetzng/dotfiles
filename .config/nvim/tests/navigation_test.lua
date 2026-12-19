@@ -66,6 +66,45 @@ test("quickfix toggle and the built-in next and previous keys keep exact destina
   assert(vim.deep_equal(api.nvim_win_get_cursor(0), { 2, 1 }))
 end)
 
+local function closed(buf)
+  return not api.nvim_buf_is_loaded(buf) and vim.fn.buflisted(buf) == 0
+end
+
+for _, mapping in ipairs({ " bd", " bo" }) do
+  test("Space" .. mapping .. " retains local marks and the position unless a line is specified", function()
+    local keep = edit("keep open")
+    local buf = edit("remember" .. mapping)
+    local path = api.nvim_buf_get_name(buf)
+    keys("2Gma4G")
+    api.nvim_win_set_cursor(0, { 4, 3 })
+    if mapping == " bo" then api.nvim_set_current_buf(keep) end
+    keys(mapping)
+    assert(closed(buf) and api.nvim_get_current_buf() == keep)
+    api.nvim_cmd({ cmd = "edit", args = { path } }, {})
+    assert(vim.deep_equal(api.nvim_buf_get_mark(0, "a"), { 2, 0 }))
+    assert(vim.deep_equal(api.nvim_win_get_cursor(0), { 4, 3 }))
+    if mapping == " bo" then api.nvim_set_current_buf(keep) end
+    keys(mapping)
+    vim.cmd("edit +2 " .. vim.fn.fnameescape(path))
+    assert(api.nvim_win_get_cursor(0)[1] == 2)
+  end)
+end
+
+test("close mappings preserve jumps when jumpoptions keeps unloaded buffers", function()
+  local options = vim.o.jumpoptions
+  vim.opt.jumpoptions:remove("clean")
+  for _, mapping in ipairs({ " bd", " bo" }) do
+    local keep = edit("jump keeper")
+    local buf = edit("jump target" .. mapping)
+    keys("2G4G")
+    if mapping == " bo" then api.nvim_set_current_buf(keep) end
+    keys(mapping)
+    local jumps = vim.fn.getjumplist()[1]
+    assert(vim.iter(jumps):any(function(jump) return jump.bufnr == buf and jump.lnum == 2 end), vim.inspect(jumps))
+  end
+  vim.o.jumpoptions = options
+end)
+
 test("buffer close preserves every split and refuses dirty and pinned targets", function()
   local previous = edit("replacement")
   local target = edit("close me")
@@ -82,7 +121,7 @@ test("buffer close preserves every split and refuses dirty and pinned targets", 
   assert(api.nvim_win_get_buf(left) == target and api.nvim_win_get_buf(right) == target)
   vim.wo[left].winfixbuf = false
   keys(" bd")
-  assert(not api.nvim_buf_is_valid(target))
+  assert(closed(target))
   assert(api.nvim_win_get_buf(left) == previous and api.nvim_win_get_buf(right) == previous)
   assert(vim.deep_equal(vim.fn.winlayout(), layout))
   vim.cmd.only()
@@ -97,7 +136,7 @@ test("close others preserves dirty and special buffers and all windows", functio
   local current = edit("current")
   local layout = vim.fn.winlayout()
   keys(" bo")
-  assert(not api.nvim_buf_is_valid(other) and api.nvim_buf_is_valid(scratch))
+  assert(closed(other) and api.nvim_buf_is_valid(scratch))
   assert(vim.bo[dirty].modified and api.nvim_buf_get_lines(dirty, 0, 1, false)[1] == "don't discard")
   assert(vim.fn.readfile(root .. "/unsaved")[1] == "line one")
   assert(vim.deep_equal(layout, vim.fn.winlayout()))
@@ -105,7 +144,7 @@ test("close others preserves dirty and special buffers and all windows", functio
   api.nvim_buf_delete(dirty, { force = true })
   api.nvim_buf_delete(scratch, {})
   keys(" bd")
-  assert(not api.nvim_buf_is_valid(current) and vim.bo.buflisted and api.nvim_buf_get_name(0) == "")
+  assert(closed(current) and vim.bo.buflisted and api.nvim_buf_get_name(0) == "")
   assert(vim.deep_equal(layout, vim.fn.winlayout()))
   vim.cmd.only()
 end)

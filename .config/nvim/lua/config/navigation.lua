@@ -28,7 +28,9 @@ local function close_buffer(buf, replacement)
     replacement = replacement or api.nvim_create_buf(true, false)
     api.nvim_win_set_buf(win, replacement)
   end
-  if api.nvim_buf_is_valid(buf) and not vim.bo[buf].modified then api.nvim_buf_delete(buf, {}) end
+  if api.nvim_buf_is_valid(buf) and vim.bo[buf].buflisted and not vim.bo[buf].modified then
+    vim.cmd.bdelete({ args = { tostring(buf) } })
+  end
 end
 
 function M.close()
