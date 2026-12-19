@@ -13,6 +13,7 @@
 | `jreview operations`, `jreview bookmarks` | Inspect a recent operation or list local and remote bookmarks. |
 | `greview` | Pick a changed path and display both staged and working changes, including untracked files. |
 | `greview log`, `greview stash` | Filter local history or stashes by subject, preview a patch and open the selected diff. |
+| `ghlink FILE [FIRST [LAST]]` | Copy a GitHub permalink at local HEAD. Use `--print` to skip the macOS clipboard. Line numbers refer to the committed file. |
 | `ghpick pr`, `ghpick issue`, `ghpick run` | Query GitHub and open one pull request, issue or Actions run in a browser. |
 
 Discovery looks for Git and jj metadata up to four levels below the search
@@ -23,6 +24,8 @@ count is available. A question mark means a change count is unavailable.
 
 Run `fish --no-config tests/fish/navigation_test.fish` with fd, fzf and Git
 to exercise navigation in temporary repositories.
+
+`ghlink` uses a GitHub origin and local objects. It never fetches. A link to an unpublished commit becomes usable after that commit reaches GitHub.
 
 `jreview` reads the last snapshot and never snapshots new edits. Run `jj status`
 first when you want jj to include current edits. Use `jj workspace add ../name`
