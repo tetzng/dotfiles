@@ -625,16 +625,31 @@ local function maps(view)
       .. "\nBuffers: ○ loaded  ● unsaved"
       .. "\nzM: collapse all  zC: keep current ancestors\ng.: set root  -: parent root  P: pin/unpin"
       .. "\nSpace ca/cr/cn: copy absolute path/relative path/basename"
+      .. "\nSpace sf/sg: find files/search text in selection  gF: reveal in Finder"
       .. "\nGit (saved): ✓ staged  M modified  ? untracked\nD deleted  R renamed  C copied  ! conflict\nMuted names: ignored by Git.\nFolders include descendant changes. Unsaved edits are not Git status.\nExplorerIconsToggle: switch icon glyphs\nExplorerGitToggle: toggle Git decoration"
       .. "\nEnter/l: open  h: collapse/parent\nClick: select  Double-click: open/toggle\nCtrl-v/x/t: split/tab  .: hidden files\na/A: create file/folder  r: rename  m: move\ny/x: copy/cut  p: paste  c: clear clipboard\nd: trash (confirm)  u: restore\nR: refresh  q/Esc: close\nCtrl-p: find files  Space ff: search text\nSpace E: reveal current file",
       vim.log.levels.INFO, { title = "Explorer" })
   end, "Show explorer help")
-  local function search(mode)
+  local function search(mode, subtree)
+    local cwd = view.root
+    if subtree then cwd = selected_directory(view) end
+    if not cwd then return end
     api.nvim_set_current_win(editing_window(view))
-    require("config.search")[mode]({ cwd = view.root })
+    require("config.search")[mode]({ cwd = cwd })
   end
   map("<C-p>", function() search("files") end, "Find files in explorer root")
   map("<leader>ff", function() search("grep") end, "Search text in explorer root")
+  map("<leader>sf", function() search("files", true) end, "Find files in selected directory")
+  map("<leader>sg", function() search("grep", true) end, "Search text in selected directory")
+  if vim.fn.has("mac") == 1 then
+    map("gF", function()
+      local entry = selected(view)
+      if not entry then return end
+      vim.system({ "/usr/bin/open", "-R", entry.path }, {}, vim.schedule_wrap(function(result)
+        if result.code ~= 0 then notify("Could not reveal the selection in Finder.") end
+      end))
+    end, "Reveal selection in Finder")
+  end
 end
 
 local function create_view(root, saved)

@@ -47,6 +47,8 @@ local function matches_buffer(entry, buffers)
   if not vim.api.nvim_buf_is_loaded(buf) then return true end
   local ok, expected = pcall(vim.base64.decode, entry.sample)
   if not ok then return false end
+  if vim.bo[buf].fileformat == "dos" then expected = expected:gsub("\r\n", "\n") end
+  expected = expected:gsub("\n$", "")
   local _, extra = expected:gsub("\n", "")
   local last = entry.lnum + extra
   if last > vim.api.nvim_buf_line_count(buf) then return false end
@@ -113,6 +115,30 @@ local function open_result(action, choices, session)
   if not ok then notify("Could not open file: " .. tostring(err)) end
 end
 
+local function modified_paths(session)
+  local files, physical = {}, vim.uv.fs_realpath(session.root)
+  local function remember(file)
+    local path = require("config.explorer.navigation").under(session.root, file, physical)
+    if path then files[#files + 1] = vim.base64.encode(path) end
+  end
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[buf].modified and vim.bo[buf].buftype == "" then
+      local file = vim.api.nvim_buf_get_name(buf)
+      if file ~= "" then
+        remember(file)
+        local target = vim.uv.fs_realpath(file)
+        if target and target ~= file then remember(target) end
+      end
+    end
+  end
+  if #files == 0 then return "" end
+  local path = session.temp .. "/modified"
+  vim.fn.writefile(files, path)
+  return path
+end
+
+local start
+
 local function finish(session, code)
   if session.done then return end
   local diagnostic = ""
@@ -123,13 +149,19 @@ local function finish(session, code)
   local file = io.open(session.temp .. "/result", "rb")
   if file then result = file:read(8 * 1024 * 1024 + 32768) or ""; file:close() end
   cleanup(session)
-  if code == 0 then
+  if code == 0 or code == 1 then
     local query, records = result:match("^([^%z]*)%z(.*)$")
     if not query then return end
-    if query ~= "" then
-      previous = { mode = session.mode, cwd = session.root, ignored = session.ignored, query = query, line_buf = session.line_buf }
+    local opts = { mode = session.mode, cwd = session.root, ignored = session.ignored, query = query,
+      extension = session.extension, line_buf = session.line_buf }
+    if vim.startswith(records, "alt-i\0") then
+      opts.ignored = not opts.ignored
+      return start(session.mode, opts)
+    elseif vim.startswith(records, "alt-r\0") then
+      return start(session.mode == "grep" and "literal" or "grep", opts)
     end
-    if not vim.startswith(records, "esc\0") then
+    if query ~= "" then previous = opts end
+    if code == 0 and not vim.startswith(records, "esc\0") then
       local action, choices = selected(records, session, query)
       open_result(action, choices, session)
     end
@@ -138,8 +170,12 @@ local function finish(session, code)
   end
 end
 
-local function start(mode, opts)
+start = function(mode, opts)
   opts = opts or {}
+  if opts.extension and not opts.extension:match("^[%w][%w_.+-]*$") then
+    notify("Enter a file extension such as lua or test.js.")
+    return
+  end
   local query = opts.query or ""
   if query:find("%z") or #query > 16384 then notify("Search needs text up to 16 KiB without NUL bytes."); return end
   local fzf = vim.fn.exepath("fzf")
@@ -164,7 +200,7 @@ local function start(mode, opts)
   end
   M.close()
   local session = { temp = vim.fn.tempname(), root = root, origin = vim.api.nvim_get_current_win(),
-    mode = mode, ignored = opts.ignored, line_buf = opts.line_buf }
+    mode = mode, ignored = opts.ignored, line_buf = opts.line_buf, extension = opts.extension }
   local created, err = vim.uv.fs_mkdir(session.temp, PRIVATE_DIR_MODE)
   if not created then notify("Could not create a temporary search directory: " .. tostring(err)); return end
   active = session
@@ -175,7 +211,10 @@ local function start(mode, opts)
       if message then cleanup(session); notify(message); return end
       source = 'exec /bin/cat "$NVIM_SEARCH_INPUT"'
     end
-    config.title = " " .. titles[mode] .. (opts.ignored and " (include ignored)" or "") .. " "
+    local scope = opts.extension and (" *." .. opts.extension) or ""
+    local toggles = needs_rg and ",alt-i" or ""
+    if mode == "grep" or mode == "literal" then toggles = toggles .. ",alt-r" end
+    config.title = " " .. titles[mode] .. scope .. (opts.ignored and " (include ignored)" or "") .. " "
     config.title_pos = "center"
     session.buf = vim.api.nvim_create_buf(false, true)
     session.win = vim.api.nvim_open_win(session.buf, true, config)
@@ -185,7 +224,7 @@ local function start(mode, opts)
     local args = {
       "/bin/sh", "-c", 'umask 077; exec "$NVIM_SEARCH_FZF" "$@" > "$NVIM_SEARCH_RESULT"', "nvim-search",
       "--read0", "--print0", "--delimiter=\t", "--with-nth=4", "--layout=reverse", "--border=none",
-      "--multi", "--expect=ctrl-v,ctrl-x,ctrl-t,ctrl-q,esc", "--with-shell=/bin/sh -c",
+      "--multi", "--expect=ctrl-v,ctrl-x,ctrl-t,ctrl-q,esc" .. toggles, "--with-shell=/bin/sh -c",
       "--prompt=" .. titles[mode] .. "> ", "--print-query", "--query=" .. query,
       "--header=" .. entries.display(root) .. "\nEnter:open  ^V:vsplit  ^X:split  ^T:tab  ^Q:quickfix\nTab:select  Alt-a:all  Alt-d:clear  ^/:preview  Esc:cancel",
       '--preview=exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" preview {1} {2}',
@@ -214,6 +253,8 @@ local function start(mode, opts)
       env = {
         NVIM_SEARCH_NVIM = vim.v.progpath, NVIM_SEARCH_WORKER = worker, NVIM_SEARCH_ROOT = root,
         NVIM_SEARCH_MODE = mode, NVIM_SEARCH_QUERY = query, NVIM_SEARCH_IGNORED = opts.ignored and "1" or "0",
+        NVIM_SEARCH_EXTENSION = opts.extension or "",
+        NVIM_SEARCH_MODIFIED = (needs_rg or mode == "changed") and modified_paths(session) or "",
         NVIM_SEARCH_FZF = fzf, NVIM_SEARCH_RG = rg, NVIM_SEARCH_BAT = vim.fn.exepath("bat"),
         NVIM_SEARCH_INPUT = session.temp .. "/input", NVIM_SEARCH_LINES = session.temp .. "/lines",
         NVIM_SEARCH_RESULT = session.temp .. "/result", NVIM_LOG_FILE = session.temp .. "/worker.log",

@@ -38,6 +38,9 @@ results to quickfix, and Esc closes the window. Previews use saved file contents
 | --- | --- |
 | Space ff / `:SearchGrep` | Search with a regular expression |
 | Space fF / `:SearchLiteral` | Search for literal text |
+| `:SearchExtension lua` | Restrict a text search to one extension. Use `!` to include ignored files. |
+| `:SearchNotes [directory]` | Find TODO, FIXME and NOTE markers in saved text |
+| Alt-i / Alt-r | Toggle ignored files in file or text search / switch between regex and literal text |
 | Space fw | Start a literal search with the current word or Visual selection |
 | Space fp | Reopen the last nonempty query with its original scope and mode |
 | Space fc | Find staged, unstaged and untracked files in the Git worktree |
@@ -51,6 +54,13 @@ results to quickfix, and Esc closes the window. Previews use saved file contents
 | Space wz | Maximize the window or restore the previous split sizes in this tab |
 
 Both text searches use smart case. Edit the query in the picker to refine it.
+The dot ● marks files with unsaved edits when a disk search starts. The
+search itself uses saved content. Alt-i and Alt-r keep the current query
+and scope. Space fp restores the last search, including its extension.
+In Explorer, Space sf finds files and Space sg searches text under the
+selected folder or the parent of a selected file. Ctrl-p and Space ff
+still search the entire tree. On macOS, gF reveals the selection in Finder.
+
 Enter and Esc keep the query for this Neovim session. Esc leaves the file and
 quickfix list unchanged. The picker skips text results if the file changed
 on disk or the matched lines differ in a loaded buffer. Use Space fl to search
