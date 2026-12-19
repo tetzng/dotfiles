@@ -1,6 +1,24 @@
 local M = {}
 local api = vim.api
 local initialized = false
+local MAX_RECENT = 100
+local recent = {}
+
+local function visit(event)
+  if vim.bo[event.buf].buftype ~= "" then return end
+  vim.b[event.buf].reader_visit = vim.uv.hrtime()
+  local path = api.nvim_buf_get_name(event.buf)
+  if path == "" or path == recent[1] then return end
+  for i, previous in ipairs(recent) do
+    if previous == path then table.remove(recent, i); break end
+  end
+  table.insert(recent, 1, path)
+  recent[MAX_RECENT + 1] = nil
+end
+
+function M.recent_files()
+  return vim.list_slice(recent)
+end
 
 local function search_command(name, mode)
   api.nvim_create_user_command(name, function(command)
@@ -13,12 +31,7 @@ function M.setup()
   initialized = true
   require("config.explorer.buffers").setup()
   local visits = api.nvim_create_augroup("ReaderVisits", { clear = true })
-  api.nvim_create_autocmd("BufEnter", {
-    group = visits,
-    callback = function(event)
-      if vim.bo[event.buf].buftype == "" then vim.b[event.buf].reader_visit = vim.uv.hrtime() end
-    end,
-  })
+  api.nvim_create_autocmd({ "BufEnter", "BufFilePost" }, { group = visits, callback = visit })
   api.nvim_create_autocmd("BufReadPost", {
     group = visits,
     callback = function(event)

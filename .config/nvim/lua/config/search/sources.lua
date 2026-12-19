@@ -31,9 +31,7 @@ local function recent(add)
     seen[actual] = true
     add(entries.encode(path, 1, 1, vim.fn.fnamemodify(path, ":~:.")))
   end
-  for _, item in ipairs(navigation.buffers()) do
-    if item.visit > 0 then file(item.name) end
-  end
+  for _, path in ipairs(require("config.startup").recent_files()) do file(path) end
   for _, path in ipairs(vim.v.oldfiles) do file(path) end
 end
 

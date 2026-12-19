@@ -6,9 +6,22 @@ function M.encode(path, line, col, label, tag)
 end
 
 function M.path(encoded)
-  local tag, payload = encoded:match("^(%w+):(.*)$")
+  local tag, payload = encoded:match("^([^:]+):(.*)$")
   local ok, path = pcall(vim.base64.decode, payload or encoded)
   if ok and not path:find("%z") then return path, tag end
+end
+
+function M.text_versions(query)
+  local versions, query_id = {}, vim.fn.sha256(query)
+  return function(path)
+    if versions[path] == nil then
+      local stat = vim.uv.fs_stat(path)
+      versions[path] = stat and stat.type == "file" and table.concat({
+        query_id, stat.dev, stat.ino, stat.size, stat.mtime.sec, stat.mtime.nsec, stat.ctime.sec, stat.ctime.nsec,
+      }, ",") or false
+    end
+    return versions[path]
+  end
 end
 
 function M.message(text)

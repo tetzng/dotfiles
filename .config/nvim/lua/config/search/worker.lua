@@ -70,7 +70,7 @@ local function source(mode, root, query, ignored)
     end
   end
 
-  local tag = text_search and vim.fn.sha256(query) or nil
+  local version = text_search and entries.text_versions(query) or nil
   local separator = text_search and "\n" or "\0"
   local limit = text_search and 10000 or 20000
   local count, bytes, pending, stderr = 0, 0, "", ""
@@ -83,7 +83,10 @@ local function source(mode, root, query, ignored)
   end
   local function candidate(path, line, col, label)
     if stopped then return end
-    local record = entries.encode(vim.fs.normalize(vim.fs.joinpath(root, path), { expand_env = false }), line, col, label, tag)
+    local absolute = vim.fs.normalize(vim.fs.joinpath(root, path), { expand_env = false })
+    local tag = version and version(absolute)
+    if tag == false then return end
+    local record = entries.encode(absolute, line, col, label, tag)
     if count >= limit or bytes + #record + 1 > MAX_BYTES then
       stop("Result limit reached. Narrow your query or search directory.")
       return

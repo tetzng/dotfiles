@@ -59,7 +59,7 @@ local function records(data)
   for record in data:gmatch("([^%z]+)%z") do
     local path, line, col, label = record:match("^([^\t]+)\t(%d+)\t(%d+)\t(.*)$")
     assert(path, "malformed candidate")
-    path = path:gsub("^%w+:", "")
+    path = path:gsub("^[^:]+:", "")
     result[#result + 1] = path == "!" and { message = label }
       or { path = vim.base64.decode(path), lnum = tonumber(line), col = tonumber(col), label = label }
   end
@@ -290,6 +290,26 @@ test("a vanished file does not replace quickfix or open an empty buffer", functi
   assert(notifications[#notifications].message:find("stale", 1, true))
 end)
 
+for _, action in ipairs({ "Enter", "Ctrl-Q" }) do
+  test(action .. " rejects text results after an in-place edit without replacing quickfix", function()
+    local target = project .. "/in-place.txt"
+    write(target, "head\nold_target\n")
+    vim.fn.setqflist({ { filename = project .. "/other.txt", lnum = 1, text = "keep this list" } }, "r")
+    local before = vim.fn.getqflist({ id = 0, items = 0 })
+    local picker = open("grep", "old_target")
+    wait_for(function() return shown(picker, "in-place.txt:2:1") end, "text result missing")
+    local notice_count = #notifications
+    write(target, "head\nnew_target\n")
+    accept(picker, action == "Ctrl-Q" and "\17" or "\r")
+    local after = vim.fn.getqflist({ id = 0, items = 0 })
+    local current = vim.api.nvim_buf_get_name(0)
+    if vim.bo.buftype == "quickfix" then vim.cmd.cclose() end
+    assert(vim.deep_equal(before, after), "quickfix was replaced")
+    assert(current == project .. "/src/main.lua", "jumped to an unrelated line")
+    assert(#notifications > notice_count and notifications[#notifications].message:find("stale", 1, true))
+  end)
+end
+
 test("accepting a new query before live results refresh does not jump to the old match", function()
   local picker = open("grep", "oddneedle")
   wait_for(function() return shown(picker, ":2:4") end, "initial live result missing")
@@ -308,6 +328,30 @@ local function candidates(mode)
   vim.fn.delete(dir, "rf")
   return records(data)
 end
+
+test("recent files keep closed visits with empty ShaDa while skipping missing and sensitive files", function()
+  local dir = base .. "/session visits"
+  local kept, missing, secret = dir .. "/closed notes", dir .. "/missing", dir .. "/.env.test"
+  assert(#vim.v.oldfiles == 0)
+  for _, name in ipairs({ missing, secret, kept }) do
+    write(name, "session_notes\n")
+    vim.api.nvim_cmd({ cmd = "edit", args = { name } }, {})
+    keys(" bd")
+  end
+  assert(vim.uv.fs_unlink(missing))
+  local visits = {}
+  for _, item in ipairs(candidates("recent")) do
+    if vim.startswith(item.path, dir) then visits[#visits + 1] = item.path end
+  end
+  assert(vim.deep_equal(visits, { kept }), vim.inspect(visits))
+  keys(" fr")
+  local picker = assert(current_picker())
+  wait_for(function() return shown(picker, "Recent>") end, "recent picker missing")
+  vim.api.nvim_chan_send(picker.job, "closed notes")
+  wait_for(function() return shown(picker, "session_notes") end, "closed file missing")
+  accept(picker)
+  assert(vim.api.nvim_buf_get_name(0) == kept)
+end)
 
 test("recent files skip sensitive, aliased, missing and duplicate paths", function()
   local history = base .. "/history"
@@ -420,12 +464,13 @@ test("a file picker keeps the previous mark and text search overrides it", funct
   write(path, "first\nsecond marked_needle\nthird\nfourth\n")
   vim.api.nvim_cmd({ cmd = "edit", args = { path } }, {})
   vim.api.nvim_win_set_cursor(0, { 4, 2 })
-  vim.cmd.bdelete()
+  keys(" bd")
   local picker = open("files", "marked.txt")
   wait_for(function() return shown(picker, "marked_needle") end, "marked file preview missing")
   accept(picker)
   assert(vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 4, 2 }), vim.inspect(vim.api.nvim_win_get_cursor(0)))
-  vim.cmd.bdelete()
+  vim.cmd.enew()
+  keys(" bo")
   picker = open("grep", "marked_needle")
   wait_for(function() return shown(picker, "marked.txt:2:8") end, "marked result missing")
   accept(picker)

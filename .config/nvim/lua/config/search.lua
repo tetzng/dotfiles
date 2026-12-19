@@ -45,10 +45,10 @@ local function selected(result, session, query)
   if not ending then return "", {} end
   local action, choices = result:sub(1, ending - 1), {}
   local live = session.mode == "grep" or session.mode == "literal"
-  local tag, stale = live and vim.fn.sha256(query) or nil, false
+  local version, stale = live and entries.text_versions(query) or nil, false
   local function valid(entry)
     if session.buffers then return require("config.search.sources").resolve(session, entry) end
-    return entry.tag == tag and vim.fn.filereadable(entry.path) == 1
+    return entry.tag == (version and version(entry.path)) and vim.fn.filereadable(entry.path) == 1
   end
   for record in result:sub(ending + 1):gmatch("([^%z]+)%z") do
     local entry = entries.decode(record)
