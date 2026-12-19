@@ -30,8 +30,8 @@
   "buffer_font_family": "UDEV Gothic 35NFLG",
   "icon_theme": {
     "mode": "system",
-    "light": "Catppuccin Frappé",
-    "dark": "Catppuccin Latte",
+    "light": "Catppuccin Latte",
+    "dark": "Catppuccin Frappé",
   },
   "theme": {
     "mode": "system",
