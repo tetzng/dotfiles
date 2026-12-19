@@ -77,13 +77,24 @@ local function refresh_git(view)
   view.git = view.git or {}
   if not options.git.enabled then
     git.cancel(view.git)
+    local filtered = view.changes_only or view.hide_ignored
+    view.changes_only, view.hide_ignored = false, false
     view.git = { entries = {}, ready = true }
-    if view.rows[1] then decorate(view) end
+    if view.rows[1] then
+      if filtered then render(view) else decorate(view) end
+    end
     return
   end
   git.refresh(view.git, view.root, function(changed_status)
-    if changed_status and views[view.buf] == view and visible(view) then decorate(view) end
-  end, { show_ignored = options.git.show_ignored })
+    if views[view.buf] ~= view or not visible(view) then return end
+    if view.changes_only or view.hide_ignored then
+      if not view.git.repo or view.git.reason then
+        view.changes_only, view.hide_ignored = false, false
+        notify("Git filters cleared because status is unavailable.")
+        render(view)
+      elseif changed_status then render(view) end
+    elseif changed_status then decorate(view) end
+  end, { show_ignored = view.hide_ignored or options.git.show_ignored })
 end
 
 local function start_poll()
@@ -115,7 +126,9 @@ local function children(view, path)
 end
 
 local function header(view)
-  return "Explorer" .. (view.pinned and " [pin]" or "") .. " hidden:" .. (view.hidden and "on" or "off")
+  return "Explorer" .. (view.changes_only and " [changes]" or "") .. (view.hide_ignored and " [-ignored]" or "")
+    .. (view.filter and " [" .. paths.display(view.filter) .. "]" or "")
+    .. (view.pinned and " [pin]" or "") .. " hidden:" .. (view.hidden and "on" or "off")
     .. (clipboard and (" [" .. clipboard.kind .. "]") or " [?]")
     .. (view.git and view.git.reason and " [Git?]" or "")
 end
@@ -161,7 +174,17 @@ local function watch_pending_keys(view, win)
   end
 end
 
+local function matches(view, child)
+  if child.hidden and not view.hidden then return false end
+  if view.filter and not child.directory and not vim.fn.tolower(child.name):find(view.filter, 1, true) then return false end
+  if not view.changes_only and not view.hide_ignored then return true end
+  local status = git.status(view.git, child.path)
+  if status and status.ignored then return false end
+  return not view.changes_only or status ~= nil
+end
+
 render = function(view)
+  if view.preview then require("config.explorer.preview").close(view) end
   local shown, selections = windows(view), {}
   if #shown == 0 then return end
   for _, win in ipairs(shown) do
@@ -201,7 +224,7 @@ render = function(view)
       local shown = 0
       for _, child in ipairs(result.entries) do
         if #rows >= MAX_ROWS then break end
-        if view.hidden or not child.hidden then
+        if matches(view, child) then
           add(child, depth + 1)
           shown = shown + 1
         end
@@ -543,6 +566,7 @@ function M.close()
   local tab = api.nvim_get_current_tabpage()
   local view, win = current_view()
   if not view then return end
+  if view.preview then require("config.explorer.preview").close(view) end
   local target = view.targets[tab]
   if #api.nvim_tabpage_list_wins(tab) == 1 then target = editing_window(view) end
   api.nvim_win_close(win, true)
@@ -589,6 +613,27 @@ local function maps(view)
   map("<C-x>", function() activate(view, "horizontal") end, "Open in horizontal split")
   map("<C-t>", function() activate(view, "tab") end, "Open in new tab")
   map(".", function() view.hidden = not view.hidden; render(view) end, "Toggle hidden files")
+  local function filter_git(key)
+    if not options.git.enabled or not view.git.repo or view.git.reason then
+      notify("Git status is unavailable.")
+      return
+    end
+    view[key] = not view[key]
+    if key == "hide_ignored" and not options.git.show_ignored then refresh_git(view) end
+    render(view)
+  end
+  map("gC", function() filter_git("changes_only") end, "Toggle changed paths only")
+  map("<leader>p", function()
+    require("config.explorer.preview").toggle(view, current_entry(view))
+  end, "Preview saved text")
+  map("gI", function() filter_git("hide_ignored") end, "Toggle ignored paths")
+  map("g/", function()
+    vim.ui.input({ prompt = "Filename contains (empty clears): ", default = view.filter or "" }, function(value)
+      if not value or views[view.buf] ~= view then return end
+      view.filter = value ~= "" and vim.fn.tolower(value) or nil
+      render(view)
+    end)
+  end, "Filter files by name")
   map("a", function() create(view, "file") end, "Create file")
   map("A", function() create(view, "directory") end, "Create directory")
   map("r", function() move(view, true) end, "Rename selected item")
@@ -623,6 +668,7 @@ local function maps(view)
       .. (clipboard and ("\nClipboard (" .. clipboard.kind .. "): " .. paths.display(clipboard.path)) or "")
       .. (view.git and view.git.reason and ("\n" .. view.git.reason) or "")
       .. "\nBuffers: ○ loaded  ● unsaved"
+      .. "\ngC: changed only  gI: hide ignored  g/: filename filter  Space p: preview"
       .. "\nzM: collapse all  zC: keep current ancestors\ng.: set root  -: parent root  P: pin/unpin"
       .. "\nSpace ca/cr/cn: copy absolute path/relative path/basename"
       .. "\nSpace sf/sg: find files/search text in selection  gF: reveal in Finder"

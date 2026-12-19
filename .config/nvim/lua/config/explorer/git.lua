@@ -109,12 +109,13 @@ function M.refresh(state, root, callback, opts)
   local generation = state.generation
   local show_ignored = not opts or opts.show_ignored ~= false
   local previous_entries, previous_dirs, previous_reason = state.entries or {}, state.ignored_dirs or {}, state.reason
-  if state.root ~= root then state.entries, state.ignored_dirs, state.repo, state.reason = {}, {}, nil, nil end
+  local changed_root = state.root ~= root
+  if changed_root then state.entries, state.ignored_dirs, state.repo, state.reason = {}, {}, nil, nil end
   state.root, state.physical_root = root, vim.uv.fs_realpath(root)
   state.ready = false
   local function done(entries, reason, ignored_dirs)
     state.entries, state.ignored_dirs, state.reason, state.ready = entries or {}, ignored_dirs or {}, reason, true
-    callback(previous_reason ~= reason or not vim.deep_equal(previous_entries, state.entries)
+    callback(changed_root or previous_reason ~= reason or not vim.deep_equal(previous_entries, state.entries)
       or not vim.deep_equal(previous_dirs, state.ignored_dirs))
   end
   run(state, generation, root, { "rev-parse", "--show-toplevel" }, function(code, output, limited)
