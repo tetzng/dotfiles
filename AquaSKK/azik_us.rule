@@ -1,5 +1,5 @@
 ###
-### azik_us.rule -- AZIK 用設定
+### azik_us.rule -- AZIK settings
 ###
 
 ;,っ,ッ,ｯ
@@ -492,6 +492,6 @@ zyw,じぇい,ジェイ,ｼﾞｪｲ
 zyz,じゃん,ジャン,ｼﾞｬﾝ
 x[,「,「,「
 
-# kana-rule.conf  に [ に対する変換規則が定義されているので、ToggleKana が正しく動作しない。
-# そこで、 [ の変換規則をあいまいにして、変換されないようにする
+# The rule for a single [ in kana-rule.conf interferes with ToggleKana.
+# Adding [[ keeps a single [ ambiguous and prevents immediate conversion.
 [[,「,「,「

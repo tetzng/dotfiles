@@ -122,7 +122,7 @@ const vreMap = (newKey, oldKey) => {
   vunmap(oldKey);
 };
 
-// NOTE: unmapできなそうなキーストローク
+// These shortcuts appear to ignore unmap().
 // cannotDisabledKeys = [
 //   // Help
 //   "<Alt-s>", // Toggle SurfingKeys on current site
@@ -148,7 +148,7 @@ const vreMap = (newKey, oldKey) => {
 // ];
 
 /**
- * unmapするキーストロークの配列
+ * Normal mode shortcuts to unmap.
  * @type {string[]}
  */
 const keys = [
@@ -360,7 +360,7 @@ const keys = [
 ];
 
 /**
- * vunmapするキーストロークの配列
+ * Visual mode shortcuts to unmap.
  * @type {string[]}
  */
 const vkeys = [
@@ -401,7 +401,7 @@ const vkeys = [
 ];
 
 /**
- * iunmapするキーストロークの配列
+ * Insert mode shortcuts to unmap.
  * @type {string[]}
  */
 const ikeys = [
