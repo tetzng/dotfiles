@@ -3,7 +3,7 @@ typeset -U path PATH
 typeset -a _dotfiles_preferred_paths _dotfiles_existing_paths
 
 _dotfiles_preferred_paths=(
-  "$HOME/.local/share/mise/shims"
+  "${MISE_DATA_DIR:-$XDG_DATA_HOME/mise}/shims"
   "$HOME/.local/bin"
   "$HOME/dev/bin"
   "$HOME/.cargo/bin"

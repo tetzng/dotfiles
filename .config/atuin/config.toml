@@ -8,3 +8,11 @@ inline_height = 20
 invert = false
 show_preview = true
 enter_accept = false
+workspaces = true
+secrets_filter = true
+history_filter = [
+  '(?i)(^|\s)(?:[A-Z0-9_]+_)?(?:TOKEN|PASSWORD|SECRET|API_KEY|ACCESS_KEY_ID|SECRET_ACCESS_KEY)=\S+',
+  '(?i)(^|\s)--(?:password|token|api-key|client-secret)(?:=|\s+)\S+',
+  '(?i)\bauthorization:\s*(?:bearer|basic)\s+\S+',
+]
+cwd_filter = ['/(?:\.gnupg|\.ssh|\.aws|\.password-store)(?:/|$)']
