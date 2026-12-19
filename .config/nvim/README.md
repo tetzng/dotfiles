@@ -220,7 +220,10 @@ The command does not check whether the commit has been pushed.
 
 Use `:GitHunks` for a quickfix list of the most recently computed
 index-to-buffer changes in loaded, listed files in this repository.
-Pending and stale buffer positions are skipped. Start with `:cfirst`,
+Neovim checks the cached hunks against the current index in a single
+asynchronous Git call. It skips stale positions and staged snapshots.
+Revisit an inactive buffer to pick up new changes to its index entry.
+Once the result count appears, start with `:cfirst`,
 move with ]q and [q, and use Space q to inspect or close the list.
 Use ]x and [x to jump between conflict markers and highlight them
 until you leave the window.
