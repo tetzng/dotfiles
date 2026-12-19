@@ -237,7 +237,7 @@ function update_all --description "Update some common tools and packages"
         printf '\n==> %s\n' "$label"
 
         set -l started_at 0
-        if test "$verbose" = true
+        if test "$verbose" = true; and not set -q _flag_dry_run
             set started_at (command date +%s)
         end
 
