@@ -16,6 +16,8 @@ function fish_prompt --description 'Project, environment, and command context'
         set -l helper "$XDG_CONFIG_HOME/prompt/bin/dotfiles-prompt"
         set -l rendered
         if test -x "$helper"
+            set -lx DOTFILES_PROMPT_WIDTH "$COLUMNS"
+            set -lx DOTFILES_PROMPT_STATUS "$last_status"
             set rendered (command "$helper" \
                 --shell fish --path "$PWD" --duration "$duration" --jobs "$job_count" \
                 2>/dev/null | string collect)

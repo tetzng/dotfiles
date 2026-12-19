@@ -18,6 +18,8 @@ import (
 )
 
 type gitInfo struct {
+	tree, change                                              string
+	light                                                     bool
 	root, branch, commit, upstream, state                     string
 	ahead, behind, stash                                      int
 	conflicted, deleted, renamed, modified, staged, untracked int
@@ -180,7 +182,14 @@ func collectGit(c *commands) gitInfo {
 	if info.root == "" {
 		return info
 	}
-	info.state = gitOperation(c.gitPath("--absolute-git-dir"))
+	gitDir := c.gitPath("--absolute-git-dir")
+	info.state = gitOperation(gitDir)
+	info.tree, info.change = workspaceInfo(c, info.root, gitDir)
+	if os.Getenv("DOTFILES_PROMPT_LIGHT") == "1" {
+		info.light = true
+		info.branch = trimDecoded(c.git(commandTimeout, "rev-parse", "--abbrev-ref", "HEAD"))
+		return info
+	}
 	raw := c.git(commandTimeout, "status", "--porcelain=v2", "--branch", "--show-stash", "--ahead-behind", "--untracked-files=normal", "-z")
 	if raw != nil {
 		parseGitStatus(raw, &info)
@@ -445,7 +454,7 @@ func renderGit(r renderer, info gitInfo) string {
 		return ""
 	}
 	result := ""
-	if info.branch != "" {
+	if info.branch != "" && !(info.branch == "HEAD" && info.change != "") {
 		branch := info.branch
 		upstream := info.upstream
 		if _, rest, ok := strings.Cut(upstream, "/"); ok {
@@ -458,6 +467,15 @@ func renderGit(r renderer, info gitInfo) string {
 		if info.branch == "HEAD" && info.commit != "" {
 			result += r.color("32", "("+info.commit+")") + " "
 		}
+	}
+	if info.change != "" {
+		result += r.color("35", "jj "+info.change) + " "
+	}
+	if info.tree != "" {
+		result += r.color("36", "wt:"+info.tree) + " "
+	}
+	if info.light {
+		result += r.color("33", "[light]") + " "
 	}
 	if info.state != "" {
 		result += r.color("33", "("+info.state+")") + " "
@@ -500,20 +518,30 @@ func renderGit(r renderer, info gitInfo) string {
 }
 
 func prompt(shell, path string, duration float64, jobs int) string {
+	defer reportTime("total", time.Now())
 	c := newCommands(path)
 	r := renderer{shell}
-	files, folders := scanDirectory(path)
+	compact := narrowTerminal()
+	var files, folders map[string]bool
+	detect := !compact && os.Getenv("DOTFILES_PROMPT_LIGHT") != "1"
+	if detect {
+		files, folders = scanDirectory(path)
+	}
 	var info gitInfo
 	var battery string
 	versions := make([]segment, len(runtimes))
 	var group sync.WaitGroup
 	group.Add(2)
-	go func() { defer group.Done(); info = collectGit(c) }()
+	go func() { defer group.Done(); defer reportTime("repository", time.Now()); info = collectGit(c) }()
 	go func() { defer group.Done(); battery = collectBattery(c) }()
 	for i, spec := range runtimes {
-		if runtimeEnabled(spec, files, folders) {
+		if detect && runtimeEnabled(spec, files, folders) {
 			group.Add(1)
-			go func(i int, spec runtimeSpec) { defer group.Done(); versions[i] = collectRuntime(c, spec) }(i, spec)
+			go func(i int, spec runtimeSpec) {
+				defer group.Done()
+				defer reportTime(spec.name, time.Now())
+				versions[i] = collectRuntime(c, spec)
+			}(i, spec)
 		}
 	}
 	group.Wait()
@@ -546,11 +574,15 @@ func prompt(shell, path string, duration float64, jobs int) string {
 	} else if home == "" {
 		home = "/"
 	}
-	result += r.color("36", shortenedPath(path, home, info.root))
+	displayPath := shortenedPath(path, home, info.root)
+	if compact && path != home {
+		displayPath = filepath.Base(path)
+	}
+	result += r.color("36", displayPath)
 	if syscall.Access(path, 2) != nil {
 		result += r.color("31", "🔒")
 	}
-	result += " " + renderGit(r, info)
+	result += " " + renderGit(r, info) + renderContext(r, compact)
 	for _, version := range versions {
 		if version.text != "" {
 			result += "via " + r.color(version.color, version.text) + " "

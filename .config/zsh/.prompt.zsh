@@ -42,7 +42,7 @@ _dotfiles_prompt_precmd() {
   local body helper="${XDG_CONFIG_HOME:-$HOME/.config}/prompt/bin/dotfiles-prompt"
   local job_count=${#jobstates}
   if [[ -x $helper ]] &&
-     body=$("$helper" --shell zsh --path "$PWD" \
+     body=$(DOTFILES_PROMPT_WIDTH="$COLUMNS" DOTFILES_PROMPT_STATUS="$_dotfiles_prompt_last_status" "$helper" --shell zsh --path "$PWD" \
               --duration "$_dotfiles_prompt_duration" --jobs "$job_count" 2>/dev/null) &&
      [[ -n $body ]]; then
     _dotfiles_prompt_body=$body

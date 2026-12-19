@@ -7,6 +7,8 @@ import (
 	"os"
 )
 
+var diagnostics = flag.Bool("diagnose", false, "report collection times to stderr")
+
 func main() {
 	shell := flag.String("shell", "", "prompt shell: fish or zsh")
 	path := flag.String("path", "", "current working directory")

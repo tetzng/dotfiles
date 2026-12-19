@@ -37,3 +37,25 @@ fish --no-config tests/fish/config_test.fish
 The build replaces `bin/dotfiles-prompt` atomically; binaries stay untracked.
 Open a new shell after applying changes. Shell startup never builds or downloads tools.
 Tests use temporary homes, Git repositories, and real fish/zsh terminals.
+
+## Workspace and environment context
+
+Linked Git worktrees show their directory name. In colocated jj workspaces
+the prompt reads the current change ID and an unambiguous local bookmark on the
+change or its single parent. It skips snapshotting. A failed lookup leaves
+the Git display available.
+
+The helper reads AWS_PROFILE (or AWS_DEFAULT_PROFILE), AWS_REGION (or
+AWS_DEFAULT_REGION), DOCKER_CONTEXT and KUBE_CONTEXT from the environment.
+It hides the default Docker context and highlights common production and
+staging names. These labels are hints and may differ from CLI settings.
+The helper never queries cloud or cluster APIs.
+
+The shells pass the last exit code and terminal width. Below 90 columns
+the prompt shortens the path, omits the AWS region and skips runtime
+lookups. Set DOTFILES_PROMPT_LIGHT=1 to skip Git status and runtime
+lookups even on wide terminals. The light indicator marks missing counts.
+
+Rebuild with `sh .config/prompt/build.sh`. To inspect collection times,
+run `~/.config/prompt/bin/dotfiles-prompt --shell fish --path "$PWD" --diagnose`.
+Timings go to standard error.
