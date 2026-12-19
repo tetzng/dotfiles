@@ -13,8 +13,6 @@ local initialized = false
 local views, remembered = {}, {}
 local clipboard
 local poll
-local namespace = api.nvim_create_namespace("SelfExplorer")
-local current_namespace = api.nvim_create_namespace("SelfExplorerCurrent")
 local MAX_ROWS = 5000
 local tree_options = { number = false, relativenumber = false, wrap = false, list = false,
   signcolumn = "no", foldcolumn = "0", foldenable = false, cursorline = true,
@@ -116,16 +114,6 @@ local function header(view)
     .. (view.git and view.git.reason and " [Git?]" or "")
 end
 
-local function highlight_current(view)
-  api.nvim_buf_clear_namespace(view.buf, current_namespace, 0, -1)
-  local row = view.positions[view.current]
-  if row and options.follow.highlight_current then
-    api.nvim_buf_set_extmark(view.buf, current_namespace, row - 1, 0, {
-      line_hl_group = "ExplorerCurrentFile", priority = 120,
-    })
-  end
-end
-
 local function update_header(view)
   if not view.rows[1] then return end
   local label = header(view)
@@ -139,28 +127,7 @@ end
 
 decorate = function(view)
   update_header(view)
-  api.nvim_buf_clear_namespace(view.buf, namespace, 0, -1)
-  for i, row in ipairs(view.rows) do
-    local status = row.path and git.status(view.git, row.path)
-    row.badges = appearance.badges(status)
-    local highlight = appearance.name_highlight(status) or row.highlight
-    if highlight then
-      api.nvim_buf_set_extmark(view.buf, namespace, i - 1, 0, {
-        end_col = #row.label, hl_group = highlight,
-      })
-    end
-    if row.icon then
-      api.nvim_buf_set_extmark(view.buf, namespace, i - 1, row.icon_col, {
-        end_col = row.icon_col + #row.icon,
-        hl_group = status and status.ignored and "ExplorerGitIgnored" or row.icon_highlight, priority = 110,
-      })
-    end
-    if #row.badges > 0 then
-      api.nvim_buf_set_extmark(view.buf, namespace, i - 1, 0, {
-        virt_text = row.badges, virt_text_pos = "eol_right_align", hl_mode = "combine",
-      })
-    end
-  end
+  appearance.decorate(view)
 end
 
 render = function(view)
@@ -221,7 +188,7 @@ render = function(view)
   vim.bo[view.buf].modifiable = false
   view.positions = positions
   decorate(view)
-  highlight_current(view)
+  appearance.current(view, options.follow.highlight_current)
   view.pending = {}
   for _, win in ipairs(shown) do
     local wanted, saved = selections[win].path, selections[win].saved
@@ -244,6 +211,7 @@ end
 local function set_root(view, root)
   view.root, view.cache, view.expanded, view.pending = root, {}, { [root] = true }, {}
   vim.b[view.buf].explorer_root = root
+  view.markers = appearance.buffers(root)
   refresh_git(view)
 end
 
@@ -272,7 +240,7 @@ local function reveal(view, win, file, explicit)
       redraw = true
     end
   end
-  if redraw then render(view) else highlight_current(view) end
+  if redraw then render(view) else appearance.current(view, follow.highlight_current) end
 end
 
 local function activate(view, action, expand_only)
@@ -387,6 +355,7 @@ local function changed(src, dst, origin, aliases)
       end
     end
     view.cache = {}
+    view.markers = appearance.buffers(view.root)
     vim.b[view.buf].explorer_root = view.root
     if view == origin and dst and tree.contains(view.root, dst) then
       local win = tree_window(view)
@@ -605,6 +574,7 @@ local function maps(view)
       .. (status and status.ignored and "\nGit: ignored" or "")
       .. (clipboard and ("\nClipboard (" .. clipboard.kind .. "): " .. paths.display(clipboard.path)) or "")
       .. (view.git and view.git.reason and ("\n" .. view.git.reason) or "")
+      .. "\nBuffers: ○ loaded  ● unsaved"
       .. "\nzM: collapse all  zC: keep current ancestors\ng.: set root  -: parent root  P: pin/unpin"
       .. "\nSpace ca/cr/cn: copy absolute path/relative path/basename"
       .. "\nGit (saved): ✓ staged  M modified  ? untracked\nD deleted  R renamed  C copied  ! conflict\nMuted names: ignored by Git.\nFolders include descendant changes. Unsaved edits are not Git status.\nExplorerIconsToggle: switch icon glyphs\nExplorerGitToggle: toggle Git decoration"
@@ -621,6 +591,7 @@ end
 
 local function create_view(root, saved)
   local view = { root = root, targets = {}, hidden = options.show_hidden, focus = {},
+    markers = appearance.buffers(root),
     pinned = false, cache = {}, expanded = { [root] = true }, pending = {}, rows = {}, positions = {}, editor_options = {} }
   if saved and saved.root == root then
     view.hidden, view.pinned, view.expanded = saved.hidden, saved.pinned, vim.deepcopy(saved.expanded)
@@ -756,6 +727,30 @@ function M.setup(opts)
   end
   initialized = true
   local group = api.nvim_create_augroup("SelfExplorer", { clear = true })
+  local refresh_scheduled = false
+  local function refresh_buffers(event)
+    if refresh_scheduled or not next(views) then return end
+    if event.event ~= "TabEnter" and vim.bo[event.buf].buftype ~= "" then return end
+    refresh_scheduled = true
+    vim.schedule(function()
+      refresh_scheduled = false
+      local view = current_view()
+      if not view then return end
+      appearance.refresh_buffers(view)
+      if view.current and not view.markers[view.current] then
+        local tab = api.nvim_get_current_tabpage()
+        view.current = navigation.under(view.root, navigation.file(view.targets[tab], tab))
+        appearance.current(view, options.follow.highlight_current)
+      end
+    end)
+  end
+  api.nvim_create_autocmd({ "BufReadPost", "BufNewFile", "BufWritePost", "BufFilePost",
+    "BufUnload", "BufDelete", "BufWipeout", "TabEnter" }, { group = group, callback = refresh_buffers })
+  if vim.fn.exists("##BufModifiedSet") == 1 then
+    api.nvim_create_autocmd("BufModifiedSet", { group = group, callback = refresh_buffers })
+  else
+    api.nvim_create_autocmd("OptionSet", { group = group, pattern = "modified", callback = refresh_buffers })
+  end
   api.nvim_create_autocmd({ "BufEnter", "WinEnter", "TabEnter", "BufFilePost" }, { group = group, callback = function(event)
     if not next(views) or event.buf ~= api.nvim_get_current_buf() then return end
     local view, tree_win = current_view()

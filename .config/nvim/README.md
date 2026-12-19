@@ -43,6 +43,10 @@ Press `?` for item details and available actions. Use `.` to toggle hidden files
 and `R` to refresh. Revealing a file respects the hidden-file toggle. Ignored
 files remain visible and Git marks reflect saved files.
 
+An open circle (○) marks a loaded file, including a hidden editor buffer.
+A filled circle (●) marks unsaved edits. These markers are independent of
+Git, so saving can change ● to ○ while the Git modification mark stays.
+
 Each tab remembers the root, pin, expanded folders and hidden-file setting
 when you close and reopen the tree. A pinned root stays in place when you
 edit files elsewhere. Use `:Explorer {directory}` to choose a root directly.

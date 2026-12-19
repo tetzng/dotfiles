@@ -49,12 +49,17 @@ local function marks(view, path)
   if not n then return {} end
   return api.nvim_buf_get_extmarks(view.buf, -1, { n - 1, 0 }, { n - 1, -1 }, { details = true })
 end
-local function badge(view, path)
+local function badge(view, path, group)
   local text = ""
   for _, mark in ipairs(marks(view, path)) do
-    for _, chunk in ipairs(mark[4].virt_text or {}) do text = text .. chunk[1] end
+    for _, chunk in ipairs(mark[4].virt_text or {}) do
+      if chunk[2]:find(group or "ExplorerGit", 1, true) then text = text .. chunk[1] end
+    end
   end
   return vim.trim(text)
+end
+local function marker(view, path)
+  return badge(view, path, "ExplorerBuffer")
 end
 local function key(keys)
   api.nvim_feedkeys(api.nvim_replace_termcodes(keys, true, false, true), "xt", false)
@@ -77,6 +82,7 @@ local function test(name, fn)
   if ok then passed = passed + 1; print("ok - " .. name)
   else failures = failures + 1; io.stderr:write("FAIL - " .. name .. ": " .. tostring(err) .. "\n") end
   while #api.nvim_list_tabpages() > 1 do vim.cmd("tabclose!") end
+  explorer.setup({})
 end
 
 test("file kinds and open folders have separate colored icons", function()
@@ -177,9 +183,11 @@ test("saving and Explorer creation refresh status without waiting for the pollin
   local buf = vim.fn.bufadd(root .. "/README.md"); vim.fn.bufload(buf)
   api.nvim_set_current_win(editor); api.nvim_set_current_buf(buf)
   api.nvim_buf_set_lines(buf, 0, -1, false, { "unsaved" })
+  wait_for(function() return marker(view, root .. "/README.md") == "●" end, "modified marker missing")
   assert(badge(view, root .. "/README.md") == "", "unsaved buffer was reported as saved Git status")
   vim.cmd("silent write")
   assert(vim.wait(800, function() return badge(view, root .. "/README.md") == "M" end, 10), "save did not refresh status")
+  assert(marker(view, root .. "/README.md") == "○", "save left a dirty marker")
   api.nvim_buf_set_lines(buf, 0, -1, false, { "fixture" }); vim.cmd("silent write")
   assert(vim.wait(800, function() return badge(view, root .. "/README.md") == "" end, 10))
   api.nvim_set_current_win(win); choose(view, root)
@@ -187,6 +195,44 @@ test("saving and Explorer creation refresh status without waiting for the pollin
   vim.ui.input = function(_, callback) callback("created.lua") end
   key("a"); vim.ui.input = old_input
   assert(vim.wait(800, function() return badge(view, root .. "/created.lua") == "?" end, 10), "create did not refresh status")
+end)
+
+test("buffer markers track hidden, renamed and unloaded files even with Explorer Git disabled", function()
+  local src, dest = root .. "/stage.ts", root .. "/renamed.txt"
+  local buf = vim.fn.bufadd(src)
+  vim.fn.bufload(buf)
+  local view = start(); ready(view)
+  assert(marker(view, src) == "○" and badge(view, src) == "✓")
+  local cursor = api.nvim_win_get_cursor(0)
+  vim.cmd.ExplorerGitToggle()
+  assert(marker(view, src) == "○" and badge(view, src) == "")
+  api.nvim_buf_set_lines(buf, 0, -1, false, { "not saved" })
+  api.nvim_buf_set_name(buf, dest)
+  wait_for(function() return marker(view, dest) == "●" and marker(view, src) == "" end, "renamed marker stale")
+  assert(vim.deep_equal(cursor, api.nvim_win_get_cursor(0)), "background marker moved the tree")
+  api.nvim_buf_delete(buf, { force = true, unload = true })
+  wait_for(function() return marker(view, dest) == "" end, "unloaded buffer marker stale")
+  vim.cmd.ExplorerGitToggle(); ready(view)
+  assert(badge(view, dest) == "✓ R" and marker(view, dest) == "")
+end)
+
+test("buffer markers follow an Explorer rename through a directory symlink", function()
+  local dir, alias = base .. "/marker-tree", base .. "/marker-alias"
+  write(dir .. "/before.txt", "saved\n")
+  assert(vim.uv.fs_symlink(dir, alias))
+  local buf = vim.fn.bufadd(dir .. "/before.txt"); vim.fn.bufload(buf)
+  api.nvim_buf_set_lines(buf, 0, -1, false, { "dirty" })
+  local view = assert(explorer.open({ cwd = alias }))
+  choose(view, alias .. "/before.txt")
+  assert(marker(view, alias .. "/before.txt") == "●")
+  local previous = vim.ui.input
+  vim.ui.input = function(_, done) done("after.txt") end
+  key("r")
+  vim.ui.input = previous
+  wait_for(function() return marker(view, alias .. "/after.txt") == "●" end, "rename lost marker")
+  assert(vim.bo[buf].modified and vim.fn.readfile(dir .. "/after.txt")[1] == "saved")
+  api.nvim_buf_delete(buf, { force = true })
+  wait_for(function() return marker(view, alias .. "/after.txt") == "" end, "deleted buffer stayed marked")
 end)
 
 test("unmerged files and their collapsed folder use conflict badges", function()
@@ -265,16 +311,35 @@ test("attached UI renders icons and Git badges without covering long filenames",
     vim.rpcrequest(child, "nvim_ui_attach", 100, 30, { rgb = true })
     wait_for(function() return lua("return vim.v.vim_did_enter==1") end, "attached startup failed")
     lua([[local root=...; local buf=vim.fn.bufadd(root..'/README.md');vim.fn.bufload(buf);vim.api.nvim_set_current_buf(buf);
+      vim.g.decor_source=buf
       vim.g.decor_view=require('config.explorer').open({cwd=root}).buf]], root)
     wait_for(function()
       return lua([[local ns=vim.api.nvim_get_namespaces().SelfExplorer;
         for _,mark in ipairs(vim.api.nvim_buf_get_extmarks(vim.g.decor_view,ns,0,-1,{details=true})) do
-          if mark[4].virt_text then return true end end; return false]])
+          for _,chunk in ipairs(mark[4].virt_text or {}) do
+            if chunk[2]:find("ExplorerGit",1,true) then return true end
+          end end; return false]])
     end, "attached Git badges did not arrive")
     local grid = capture("Explorer icons and Git - dark")
     assert(grid:find(" stage.ts", 1, true) and grid:find(" src/", 1, true), "icons are not on screen")
     local staged_row = grid:match("[^\n]*stage%.ts[^\n]*")
     assert(staged_row and staged_row:find("✓", 1, true), "staged badge is not on the file row")
+    assert(grid:match("README%.md[^\n]*○"), "loaded file marker is not on screen")
+    local function visible_marker(value)
+      return lua([[local expected=...
+        for _,mark in ipairs(vim.api.nvim_buf_get_extmarks(vim.g.decor_view,-1,0,-1,{details=true})) do
+          for _,chunk in ipairs(mark[4].virt_text or {}) do
+            if chunk[2]==expected then return true end
+          end
+        end
+        return false]], value)
+    end
+    lua([[vim.api.nvim_buf_set_lines(vim.g.decor_source,0,-1,false,{"unsaved"})]])
+    wait_for(function() return visible_marker("ExplorerBufferModified") end, "a hidden edit was not marked")
+    assert(capture("Explorer modified buffer"):match("README%.md[^\n]*●"), "modified marker not on screen")
+    lua([[vim.api.nvim_buf_call(vim.g.decor_source,function() vim.cmd("silent undo") end)]])
+    wait_for(function() return visible_marker("ExplorerBufferOpen") end, "undo kept a modified marker")
+    assert(lua("return vim.api.nvim_get_current_buf() == vim.g.decor_view"), "marker update moved focus")
     lua("vim.api.nvim_win_set_width(0,24)")
     local narrow = capture("Explorer icons and Git - width 24")
     local long_row = narrow:match("[^\n]*new '%$HOME[^\n]*")

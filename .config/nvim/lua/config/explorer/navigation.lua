@@ -22,10 +22,10 @@ local function physical(path)
   return dir and vim.fs.joinpath(dir, vim.fs.basename(path)) or path
 end
 
-function M.under(root, file)
+function M.under(root, file, real_root)
   if not file then return end
   if tree.contains(root, file) then return file end
-  local real_root = vim.uv.fs_realpath(root)
+  real_root = real_root or vim.uv.fs_realpath(root)
   local real_file = physical(file)
   if real_root and tree.contains(real_root, real_file) then
     return vim.fs.joinpath(root, real_file:sub(#real_root + 1))
