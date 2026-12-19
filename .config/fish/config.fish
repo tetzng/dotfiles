@@ -1,6 +1,6 @@
-set -q XDG_CONFIG_HOME; or set -gx XDG_CONFIG_HOME $HOME/.config
-set -q XDG_DATA_HOME; or set -gx XDG_DATA_HOME $HOME/.local/share
-set -q XDG_CACHE_HOME; or set -gx XDG_CACHE_HOME $HOME/.cache
+test -n "$XDG_CONFIG_HOME"; or set -gx XDG_CONFIG_HOME "$HOME/.config"
+test -n "$XDG_DATA_HOME"; or set -gx XDG_DATA_HOME "$HOME/.local/share"
+test -n "$XDG_CACHE_HOME"; or set -gx XDG_CACHE_HOME "$HOME/.cache"
 
 set -gx EDITOR nvim
 set -gx VISUAL nvim
@@ -28,7 +28,10 @@ if test -x /opt/homebrew/bin/brew
 end
 
 # User and keg-only tools override Homebrew and system binaries.
+set -l mise_data "$XDG_DATA_HOME/mise"
+test -n "$MISE_DATA_DIR"; and set mise_data "$MISE_DATA_DIR"
 fish_add_path --global --move --path \
+    "$mise_data/shims" \
     $HOME/.local/bin \
     $HOME/dev/bin \
     $HOME/.cargo/bin \
