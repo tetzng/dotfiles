@@ -205,6 +205,24 @@ test("saved diffs decline configured clean filters", function()
   assert(not vim.uv.fs_stat(marker))
 end)
 
+for _, driver in ipairs({ "unset", "unspecified" }) do
+  for _, kind in ipairs({ "clean", "process" }) do
+    local config = "filter." .. driver .. "." .. kind
+    test("saved diffs never run " .. config, function()
+      local marker = config .. "-ran"
+      git("config", config, "touch " .. marker)
+      write(root .. "/.gitattributes", "*.txt filter=" .. driver .. "\n")
+      edit(path)
+      local ok, patch = pcall(preview, function() key("<Space>gd") end)
+      write(root .. "/.gitattributes", "*.txt diff=reader\n")
+      git("config", "--unset", config)
+      assert(not vim.uv.fs_stat(root .. "/" .. marker), "Git ran " .. config)
+      assert(ok, patch)
+      assert(patch:find("-staged", 1, true) and patch:find("+saved end", 1, true), patch)
+    end)
+  end
+end
+
 test("oversized patches are rejected without opening a partial view", function()
   edit(path)
   write(path, string.rep("oversized", 150000))

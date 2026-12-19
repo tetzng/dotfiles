@@ -103,7 +103,11 @@ local function resolve(ctx, ref, callback)
 end
 
 local function diff(ctx, title, revision)
-  local args = { "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all" }
+  local args = {
+    "-c", "filter.unset.clean=", "-c", "filter.unset.process=",
+    "-c", "filter.unspecified.clean=", "-c", "filter.unspecified.process=",
+    "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all",
+  }
   if revision then args[#args + 1] = revision end
   vim.list_extend(args, { "--", ctx.path })
   read(ctx, args, "Diff unavailable", function(output)
