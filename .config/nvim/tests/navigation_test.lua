@@ -175,19 +175,22 @@ test("only prose wraps by default and the cursor line follows the active editor"
   vim.cmd.only()
 end)
 
-test("relative numbering is optional and pauses only during Insert mode", function()
+test("relative numbers return after Esc or Ctrl-C leaves Insert or Replace mode", function()
   edit("numbers.txt")
   assert(vim.wo.number and not vim.wo.relativenumber)
   vim.cmd.RelativeNumberToggle()
   assert(vim.wo.number and vim.wo.relativenumber)
-  local absolute
-  api.nvim_create_autocmd("InsertEnter", { once = true, callback = function()
-    absolute = vim.wo.number and not vim.wo.relativenumber
-  end })
-  keys("i<Esc>")
-  assert(absolute and vim.wo.number and vim.wo.relativenumber)
+  for _, sequence in ipairs({ "i<Esc>", "i<C-C>", "R<Esc>", "R<C-C>" }) do
+    local absolute
+    api.nvim_create_autocmd("InsertEnter", { once = true, callback = function()
+      absolute = vim.wo.number and not vim.wo.relativenumber
+    end })
+    keys(sequence)
+    assert(absolute and vim.wo.number and vim.wo.relativenumber, sequence)
+    assert(vim.w.reader_relative == nil, sequence .. " left stale numbering state")
+  end
   vim.cmd.RelativeNumberToggle()
-  keys("i<Esc>")
+  keys("i<Esc>i<C-C>")
   assert(vim.wo.number and not vim.wo.relativenumber)
 end)
 

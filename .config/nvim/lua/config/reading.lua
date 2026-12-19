@@ -62,8 +62,9 @@ function M.setup()
       vim.wo[0][0].relativenumber = false
     end
   end)
-  on("InsertLeave", function()
-    if vim.w.reader_relative and M.editor() then vim.wo[0][0].relativenumber = true end
+  on("ModeChanged", function()
+    if not vim.w.reader_relative or vim.v.event.new_mode:match("^[iR]") then return end
+    if M.editor() then vim.wo[0][0].relativenumber = true end
     vim.w.reader_relative = nil
   end)
   on("TextYankPost", function()
