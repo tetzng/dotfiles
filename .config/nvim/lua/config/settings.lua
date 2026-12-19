@@ -4,6 +4,13 @@ return {
     icons = true,
     show_hidden = true,
     width = 34,
+    follow = {
+      enabled = true,
+      auto_expand = true,
+      auto_collapse = false,
+      highlight_current = true,
+      change_root = true,
+    },
     git = { enabled = true, show_ignored = true, poll_interval_ms = 3000 },
   },
   git = { enabled = true, poll_interval_ms = 2500 },

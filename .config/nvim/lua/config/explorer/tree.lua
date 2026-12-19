@@ -7,14 +7,27 @@ function M.contains(root, path)
 end
 
 function M.is_cycle(root, path)
-  local resolved = uv.fs_realpath(path)
-  local parent = vim.fs.dirname(path)
-  while resolved and parent and M.contains(root, parent) do
-    if uv.fs_realpath(parent) == resolved then return true end
-    if parent == root then break end
-    parent = vim.fs.dirname(parent)
+  local seen = {}
+  while path and M.contains(root, path) do
+    local resolved = uv.fs_realpath(path)
+    if resolved then
+      if seen[resolved] then return true end
+      seen[resolved] = true
+    end
+    if path == root then break end
+    path = vim.fs.dirname(path)
   end
   return false
+end
+
+function M.stamp(path, callback)
+  local function done(err, stat)
+    local value = stat and table.concat({ stat.dev, stat.ino, stat.mtime.sec, stat.mtime.nsec,
+      stat.ctime.sec, stat.ctime.nsec }, "/") or err
+    vim.schedule(function() callback(value) end)
+  end
+  local request, err = uv.fs_stat(path, done)
+  if not request then done(err) end
 end
 
 function M.read(path, callback)
@@ -32,7 +45,7 @@ function M.read(path, callback)
             local stat = uv.fs_stat(full)
             kind = stat and stat.type or kind
           end
-          entries[#entries + 1] = { name = name, path = full, directory = kind == "directory",
+          entries[#entries + 1] = { name = name, path = full, parent = path, directory = kind == "directory",
             link = link, hidden = name:sub(1, 1) == "." }
         end
       end

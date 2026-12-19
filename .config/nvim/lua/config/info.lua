@@ -49,10 +49,12 @@ function M.show()
   lines[#lines + 1] = "  Markdown current buffer: " .. on(snapshot.markdown.buffer_enabled)
   lines[#lines + 1] = "  Explorer icons: " .. (explorer.icons and "Nerd Font" or "ASCII")
   lines[#lines + 1] = "  Explorer Git: " .. on(explorer.git and explorer.git.enabled)
+  lines[#lines + 1] = "  Explorer follow: " .. on(explorer.follow.enabled)
   lines[#lines + 1] = "  Dim ignored entries: " .. on(explorer.git and explorer.git.show_ignored)
   lines[#lines + 1] = "  Hidden entries (new tree): " .. on(explorer.show_hidden)
   if explorer.open then
     lines[#lines + 1] = "  Current tree: " .. display(explorer.root)
+    lines[#lines + 1] = "  Root pinned: " .. on(explorer.pinned)
     lines[#lines + 1] = "  Hidden entries (current tree): " .. on(explorer.hidden)
   end
   if explorer.reason then lines[#lines + 1] = "    " .. display(explorer.reason) end

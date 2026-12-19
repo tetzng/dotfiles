@@ -10,6 +10,8 @@ for _, name in ipairs({ "rosewater", "flamingo", "pink", "mauve", "red", "maroon
 end
 local schemas = {
   explorer = { icons = boolean, show_hidden = boolean, width = integer(20, 120),
+    follow = { fields = { enabled = boolean, auto_expand = boolean, auto_collapse = boolean,
+      highlight_current = boolean, change_root = boolean } },
     git = { fields = { enabled = boolean, show_ignored = boolean, poll_interval_ms = integer(500, 60000) } } },
   git = { enabled = boolean, poll_interval_ms = integer(500, 60000) },
   blame = { enabled = boolean, delay_ms = integer(100, 5000) },
@@ -18,6 +20,8 @@ local schemas = {
 }
 local defaults = {
   explorer = { icons = true, show_hidden = true, width = 34,
+    follow = { enabled = true, auto_expand = true, auto_collapse = false,
+      highlight_current = true, change_root = true },
     git = { enabled = true, show_ignored = true, poll_interval_ms = 3000 } },
   git = { enabled = true, poll_interval_ms = 2500 },
   blame = { enabled = true, delay_ms = 400 },

@@ -18,7 +18,7 @@ The leader key is Space.
 | --- | --- |
 | Ctrl-p / `:SearchFiles` | Find files with a preview |
 | Space ff / `:SearchGrep` | Search file contents |
-| Space e / `:Explorer` | Toggle the file tree |
+| Space e / `:Explorer` | Toggle the file tree and reveal the active file on open |
 | Space E / `:ExplorerReveal` | Reveal the current file |
 | `]c` / `[c` | Jump to the next / previous change |
 | Space gp / `:GitPreview` | Preview nearby changes |
@@ -34,9 +34,38 @@ results to quickfix, and Esc closes the window. Previews use saved file contents
 
 ## Explorer
 
-Press `?` for item details and available actions. Use `.` to toggle hidden files
-and `R` to refresh. Ignored files remain visible; Git marks reflect saved files.
+Space e opens the tree and focuses the current file. Space E reveals it again.
+While the tree is open, it follows the active editor across searches, buffers
+and splits without taking focus. The current file has a background highlight
+even when the tree cursor is elsewhere. Each tab can have its own tree.
 
+Press `?` for item details and available actions. Use `.` to toggle hidden files
+and `R` to refresh. Revealing a file respects the hidden-file toggle. Ignored
+files remain visible and Git marks reflect saved files.
+
+Explorer checks up to 16 expanded directories in the active tab every 700 ms
+for external creates and deletes. It reads directory listings when metadata
+changes and leaves editing buffers untouched. Large trees may take several
+checks to update. Press `R` for an immediate refresh.
+
+An open circle (○) marks a loaded file, including a hidden editor buffer.
+A filled circle (●) marks unsaved edits. These markers are independent of
+Git, so saving can change ● to ○ while the Git modification mark stays.
+
+Each tab remembers the root, pin, expanded folders and hidden-file setting
+when you close and reopen the tree. A pinned root stays in place when you
+edit files elsewhere. Use `:Explorer {directory}` to choose a root directly.
+
+| Tree key | Action |
+| --- | --- |
+| Enter / `l` / `h` | Open or toggle / expand / collapse or go to parent |
+| Ctrl-v / Ctrl-x / Ctrl-t | Open in a vertical split / horizontal split / new tab |
+| `zM` / `zC` | Collapse all folders / keep the active file's ancestors open |
+| `g.` / `-` | Use the selected directory as root / move the root up |
+| `P` | Pin or unpin the root |
+| Space ca / Space cr / Space cn | Copy absolute path / path relative to root / basename |
+
+Path copies use the current text register and leave the file clipboard intact.
 `a` / `A` creates a file / directory, `r` renames, `m` moves, and `y` / `x` / `p`
 copies / cuts / pastes. Operations preserve unsaved buffers and reject conflicts.
 `d` asks for confirmation before moving an item to Neovim's
@@ -70,6 +99,13 @@ reports the invalid key and starts with the default settings.
 | `explorer.git.poll_interval_ms` | 3000 ms | 500–60000 |
 | `git.poll_interval_ms` | 2500 ms | 500–60000 |
 | `blame.delay_ms` | 400 ms | 100–5000 |
+
+The `explorer.follow` settings are booleans. `enabled` controls automatic
+navigation, `auto_expand` opens ancestors, `highlight_current` marks the active
+file and `change_root` follows files outside the tree. These default to true.
+Set `auto_collapse` to true to close folders opened by follow when you move
+away. Manually expanded folders stay open. Explicit reveal also works when
+automatic navigation or expansion is disabled.
 
 `colors.dark` and `colors.light` accept `#RRGGBB` overrides such as `blue` or `text`.
 See [types.lua](lua/config/types.lua) for all settings and color names.

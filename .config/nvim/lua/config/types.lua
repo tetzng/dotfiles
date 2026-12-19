@@ -5,10 +5,18 @@
 ---@field show_ignored? boolean
 ---@field poll_interval_ms? integer 500..60000 milliseconds.
 
+---@class ReaderExplorerFollowOptions
+---@field enabled? boolean Track editor navigation while the tree is open.
+---@field auto_expand? boolean Open folders containing the active file.
+---@field auto_collapse? boolean Close obsolete automatic expansions.
+---@field highlight_current? boolean Mark the active file independently of the tree cursor.
+---@field change_root? boolean Follow files outside the current root.
+
 ---@class ReaderExplorerOptions
 ---@field icons? boolean Nerd Font glyphs, or ASCII fallbacks when false.
 ---@field show_hidden? boolean Initial state of each new tree.
 ---@field width? integer 20..120 columns, capped to fit the terminal.
+---@field follow? ReaderExplorerFollowOptions
 ---@field git? ReaderExplorerGitOptions
 
 ---@class ReaderGitOptions
