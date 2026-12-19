@@ -5,6 +5,10 @@ local M = {}
 
 M.leader = { key = ";", mods = "CTRL" }
 M.keys = {
+  { key = "LeftArrow", mods = "CMD|ALT", action = act.ActivatePaneDirection("Left") },
+  { key = "DownArrow", mods = "CMD|ALT", action = act.ActivatePaneDirection("Down") },
+  { key = "UpArrow", mods = "CMD|ALT", action = act.ActivatePaneDirection("Up") },
+  { key = "RightArrow", mods = "CMD|ALT", action = act.ActivatePaneDirection("Right") },
   { key = "\\", mods = "ALT", action = act.SplitHorizontal({ domain = "CurrentPaneDomain" }) },
   { key = "-", mods = "ALT", action = act.SplitVertical({ domain = "CurrentPaneDomain" }) },
   {
