@@ -27,6 +27,20 @@ Open a new shell after changing prompt integrations.
 `update_all` updates Homebrew, Rust, tldr, GitHub CLI extensions, mise, and fish
 completions. Run `update_all --help` for section selection and cleanup options.
 
+## Keeping tools in sync
+
+Install mise and run `mise install` with this configuration before running
+`brew bundle`. Make sure the mise Go binary is on PATH for the Go packages.
+Use mise for Go, hadolint and golangci-lint. Use Homebrew for system tools,
+applications and the remaining Go commands. Pin versions in projects that
+need reproducible builds. The global configuration tracks current releases.
+
+Run `bb --preview` in fish to compare installed packages with
+`~/dev/dotfiles/Brewfile`. Run `bb` to review the counts and diff before
+confirming a replacement. Both commands exclude the three mise tools and
+refuse an empty section that previously held packages. Existing installations
+stay in place.
+
 ## Checks
 
 Run from the repository root:

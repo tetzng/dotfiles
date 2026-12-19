@@ -64,9 +64,6 @@ abbr -a .. "cd .."
 abbr -a ... "cd ../.."
 abbr -a .... "cd ../../.."
 abbr -a b brew
-abbr -a bb \
-    "GOBIN="(string escape -- "$HOME/go/bin")" brew bundle dump --force --file="(string escape -- \
-        "$HOME/dev/dotfiles/Brewfile")
 abbr -a bd "brew doctor"
 abbr -a ca cargo
 abbr -a cl claude
