@@ -54,6 +54,7 @@ function M.show()
   lines[#lines + 1] = "  Hidden entries (new tree): " .. on(explorer.show_hidden)
   if explorer.open then
     lines[#lines + 1] = "  Current tree: " .. display(explorer.root)
+    lines[#lines + 1] = "  Root pinned: " .. on(explorer.pinned)
     lines[#lines + 1] = "  Hidden entries (current tree): " .. on(explorer.hidden)
   end
   if explorer.reason then lines[#lines + 1] = "    " .. display(explorer.reason) end

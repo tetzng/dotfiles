@@ -43,6 +43,20 @@ Press `?` for item details and available actions. Use `.` to toggle hidden files
 and `R` to refresh. Revealing a file respects the hidden-file toggle. Ignored
 files remain visible and Git marks reflect saved files.
 
+Each tab remembers the root, pin, expanded folders and hidden-file setting
+when you close and reopen the tree. A pinned root stays in place when you
+edit files elsewhere. Use `:Explorer {directory}` to choose a root directly.
+
+| Tree key | Action |
+| --- | --- |
+| Enter / `l` / `h` | Open or toggle / expand / collapse or go to parent |
+| Ctrl-v / Ctrl-x / Ctrl-t | Open in a vertical split / horizontal split / new tab |
+| `zM` / `zC` | Collapse all folders / keep the active file's ancestors open |
+| `g.` / `-` | Use the selected directory as root / move the root up |
+| `P` | Pin or unpin the root |
+| Space ca / Space cr / Space cn | Copy absolute path / path relative to root / basename |
+
+Path copies use the current text register and leave the file clipboard intact.
 `a` / `A` creates a file / directory, `r` renames, `m` moves, and `y` / `x` / `p`
 copies / cuts / pastes. Operations preserve unsaved buffers and reject conflicts.
 `d` asks for confirmation before moving an item to Neovim's

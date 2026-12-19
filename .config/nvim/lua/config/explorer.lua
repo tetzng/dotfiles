@@ -10,7 +10,7 @@ local preferences = require("config.preferences")
 ---@type ReaderExplorerOptions
 local options = preferences.initial("explorer")
 local initialized = false
-local views = {}
+local views, remembered = {}, {}
 local clipboard
 local poll
 local namespace = api.nvim_create_namespace("SelfExplorer")
@@ -111,7 +111,7 @@ local function children(view, path)
 end
 
 local function header(view)
-  return "Explorer hidden:" .. (view.hidden and "on" or "off")
+  return "Explorer" .. (view.pinned and " [pin]" or "") .. " hidden:" .. (view.hidden and "on" or "off")
     .. (clipboard and (" [" .. clipboard.kind .. "]") or " [?]")
     .. (view.git and view.git.reason and " [Git?]" or "")
 end
@@ -126,7 +126,7 @@ local function highlight_current(view)
   end
 end
 
-decorate = function(view)
+local function update_header(view)
   if not view.rows[1] then return end
   local label = header(view)
   if view.rows[1].label ~= label then
@@ -135,6 +135,10 @@ decorate = function(view)
     vim.bo[view.buf].modifiable = false
     view.rows[1].label = label
   end
+end
+
+decorate = function(view)
+  update_header(view)
   api.nvim_buf_clear_namespace(view.buf, namespace, 0, -1)
   for i, row in ipairs(view.rows) do
     local status = row.path and git.status(view.git, row.path)
@@ -248,7 +252,7 @@ local function reveal(view, win, file, explicit)
   local path = navigation.under(view.root, file)
   local redraw = explicit
   view.pending[win] = nil
-  if not path and file and not explicit and follow.enabled and follow.change_root then
+  if not path and file and not explicit and follow.enabled and follow.change_root and not view.pinned then
     local root = navigation.root(file)
     if vim.fn.isdirectory(root) == 1 then
       set_root(view, root)
@@ -338,6 +342,10 @@ local function aliases_before_change(src, dst)
     for path in pairs(view.expanded) do remember(path) end
     for _, row in ipairs(view.rows) do remember(row.path); remember(row.parent) end
   end
+  for _, state in pairs(remembered) do
+    remember(state.root, true)
+    for path in pairs(state.expanded) do remember(path) end
+  end
   if clipboard then remember(clipboard.path) end
   return aliases
 end
@@ -354,11 +362,7 @@ local function changed(src, dst, origin, aliases)
   if clipboard and src and (tree.contains(src, clipboard.path) or (path_aliases and path_aliases[clipboard.path])) then
     clipboard = dst and { kind = clipboard.kind, path = remap(clipboard.path, src, dst, path_aliases) } or nil
   end
-  for _, view in pairs(views) do
-    for _, win in ipairs(windows(view)) do
-      local entry = view.rows[api.nvim_win_get_cursor(win)[1]]
-      view.pending[win] = { path = remap((entry and (entry.path or entry.parent)) or view.root, src, dst, path_aliases) }
-    end
+  local function remap_folders(view)
     view.root = remap(view.root, src, dst, root_aliases)
     local expanded = { [view.root] = true }
     for path, kind in pairs(view.expanded) do
@@ -366,6 +370,15 @@ local function changed(src, dst, origin, aliases)
         expanded[remap(path, src, dst, path_aliases)] = kind
       end
     end
+    view.expanded = expanded
+  end
+  for _, state in pairs(remembered) do remap_folders(state) end
+  for _, view in pairs(views) do
+    for _, win in ipairs(windows(view)) do
+      local entry = view.rows[api.nvim_win_get_cursor(win)[1]]
+      view.pending[win] = { path = remap((entry and (entry.path or entry.parent)) or view.root, src, dst, path_aliases) }
+    end
+    remap_folders(view)
     if view.current and src then
       if not dst and (tree.contains(src, view.current) or (path_aliases and path_aliases[view.current])) then
         view.current = nil
@@ -373,7 +386,7 @@ local function changed(src, dst, origin, aliases)
         view.current = remap(view.current, src, dst, path_aliases)
       end
     end
-    view.expanded, view.cache = expanded, {}
+    view.cache = {}
     vim.b[view.buf].explorer_root = view.root
     if view == origin and dst and tree.contains(view.root, dst) then
       local win = tree_window(view)
@@ -431,12 +444,28 @@ local function move(view, rename)
 end
 
 local function set_clipboard(view, kind)
-  local entry = selected(view, true)
+  if not kind then
+    clipboard = nil
+  else
+    local entry = selected(view, true)
+    if not entry then return end
+    clipboard = { path = entry.path, kind = kind }
+    vim.notify((kind == "cut" and "Cut: " or "Copy: ") .. paths.display(entry.path)
+      .. "\nSelect a destination folder and press p. Press c to cancel.", vim.log.levels.INFO, { title = "Explorer" })
+  end
+  for _, other in pairs(views) do update_header(other) end
+end
+
+local function copy_path(view, kind)
+  local entry = selected(view)
   if not entry then return end
-  clipboard = { path = entry.path, kind = kind }
-  changed()
-  vim.notify((kind == "cut" and "Cut: " or "Copy: ") .. paths.display(entry.path)
-    .. "\nSelect a destination folder and press p. Press c to cancel.", vim.log.levels.INFO, { title = "Explorer" })
+  local value = entry.path
+  if kind == "name" then value = vim.fs.basename(value)
+  elseif kind == "relative" then
+    value = value == view.root and "." or value:sub(#view.root + 1):gsub("^/", "")
+  end
+  vim.fn.setreg(vim.v.register, value, "v")
+  vim.notify("Copied: " .. paths.display(value), vim.log.levels.INFO, { title = "Explorer" })
 end
 
 local function paste(view)
@@ -505,6 +534,28 @@ function M.close()
   end
 end
 
+local function collapse(view, keep_current)
+  view.expanded, view.pending = { [view.root] = true }, {}
+  local win = tree_window(view)
+  if keep_current and view.current then
+    reveal(view, win, view.current, true)
+  else
+    view.pending[win] = { path = view.root }
+    render(view)
+  end
+end
+
+local function change_root(view, root)
+  if not root or root == view.root then return end
+  if vim.fn.isdirectory(root) == 0 then notify("Directory not found: " .. paths.display(root)); return end
+  local previous = view.root
+  set_root(view, root)
+  local tab = api.nvim_get_current_tabpage()
+  view.current = navigation.under(root, navigation.file(view.targets[tab], tab))
+  view.pending[tree_window(view)] = { path = tree.contains(root, previous) and previous or root }
+  render(view)
+end
+
 local function maps(view)
   local function map(key, fn, desc)
     vim.keymap.set("n", key, fn, { buffer = view.buf, silent = true, desc = desc })
@@ -512,6 +563,11 @@ local function maps(view)
   map("<CR>", function() activate(view) end, "Open file or toggle folder")
   map("l", function() activate(view, nil, true) end, "Open file or expand folder")
   map("h", function() parent(view) end, "Collapse folder or go to parent")
+  map("zM", function() collapse(view, false) end, "Collapse all folders")
+  map("zC", function() collapse(view, true) end, "Collapse all except the active file's ancestors")
+  map("g.", function() change_root(view, selected_directory(view)) end, "Set the selected directory as root")
+  map("-", function() change_root(view, vim.fs.dirname(view.root)) end, "Move root to parent directory")
+  map("P", function() view.pinned = not view.pinned; update_header(view) end, "Pin or unpin the root")
   map("<C-v>", function() activate(view, "vertical") end, "Open in vertical split")
   map("<C-x>", function() activate(view, "horizontal") end, "Open in horizontal split")
   map("<C-t>", function() activate(view, "tab") end, "Open in new tab")
@@ -523,7 +579,10 @@ local function maps(view)
   map("y", function() set_clipboard(view, "copy") end, "Copy selected item")
   map("x", function() set_clipboard(view, "cut") end, "Cut selected item")
   map("p", function() paste(view) end, "Paste into selected directory")
-  map("c", function() clipboard = nil; changed() end, "Clear file clipboard")
+  map("c", function() set_clipboard(view) end, "Clear file clipboard")
+  map("<leader>ca", function() copy_path(view, "absolute") end, "Copy absolute path")
+  map("<leader>cr", function() copy_path(view, "relative") end, "Copy root-relative path")
+  map("<leader>cn", function() copy_path(view, "name") end, "Copy basename")
   map("d", function() trash(view) end, "Move selected item to Explorer trash")
   map("u", M.restore, "Restore from Explorer trash")
   map("<LeftMouse>", function() mouse(view, false) end, "Select explorer item")
@@ -541,11 +600,13 @@ local function maps(view)
     local symbols = {}
     local status = git.status(view.git, path)
     for _, chunk in ipairs(appearance.badges(status)) do symbols[#symbols + 1] = chunk[1] end
-    vim.notify("Root: " .. paths.display(view.root) .. "\nPath: " .. paths.display(path)
+    vim.notify("Root: " .. paths.display(view.root) .. (view.pinned and " [pin]" or "") .. "\nPath: " .. paths.display(path)
       .. (#symbols > 0 and ("\nGit (saved):" .. table.concat(symbols)) or "")
       .. (status and status.ignored and "\nGit: ignored" or "")
       .. (clipboard and ("\nClipboard (" .. clipboard.kind .. "): " .. paths.display(clipboard.path)) or "")
       .. (view.git and view.git.reason and ("\n" .. view.git.reason) or "")
+      .. "\nzM: collapse all  zC: keep current ancestors\ng.: set root  -: parent root  P: pin/unpin"
+      .. "\nSpace ca/cr/cn: copy absolute path/relative path/basename"
       .. "\nGit (saved): ✓ staged  M modified  ? untracked\nD deleted  R renamed  C copied  ! conflict\nMuted names: ignored by Git.\nFolders include descendant changes. Unsaved edits are not Git status.\nExplorerIconsToggle: switch icon glyphs\nExplorerGitToggle: toggle Git decoration"
       .. "\nEnter/l: open  h: collapse/parent\nClick: select  Double-click: open/toggle\nCtrl-v/x/t: split/tab  .: hidden files\na/A: create file/folder  r: rename  m: move\ny/x: copy/cut  p: paste  c: clear clipboard\nd: trash (confirm)  u: restore\nR: refresh  q/Esc: close\nCtrl-p: find files  Space ff: search text\nSpace E: reveal current file",
       vim.log.levels.INFO, { title = "Explorer" })
@@ -558,15 +619,59 @@ local function maps(view)
   map("<leader>ff", function() search("grep") end, "Search text in explorer root")
 end
 
+local function create_view(root, saved)
+  local view = { root = root, targets = {}, hidden = options.show_hidden, focus = {},
+    pinned = false, cache = {}, expanded = { [root] = true }, pending = {}, rows = {}, positions = {}, editor_options = {} }
+  if saved and saved.root == root then
+    view.hidden, view.pinned, view.expanded = saved.hidden, saved.pinned, vim.deepcopy(saved.expanded)
+  end
+  view.buf = api.nvim_create_buf(false, true)
+  api.nvim_buf_set_name(view.buf, "Explorer://" .. view.buf)
+  vim.bo[view.buf].filetype = "explorer"
+  vim.bo[view.buf].bufhidden = "wipe"
+  vim.bo[view.buf].swapfile = false
+  vim.bo[view.buf].undofile = false
+  vim.bo[view.buf].undolevels = -1
+  vim.b[view.buf].explorer_root = root
+  views[view.buf] = view
+  maps(view)
+  return view
+end
+
+local function separate_tab(view, win, tab)
+  if #windows(view, tab) == #windows(view) then return view end
+  local copy = create_view(view.root, view)
+  copy.editor_options = view.editor_options
+  for path, result in pairs(view.cache) do
+    if not result.loading then copy.cache[path] = vim.tbl_extend("force", {}, result) end
+  end
+  local entry = view.rows[api.nvim_win_get_cursor(win)[1]]
+  if entry then copy.pending[win] = { path = entry.path or entry.parent or view.root } end
+  vim.wo[win].winfixbuf = false
+  local ok, err = pcall(api.nvim_win_set_buf, win, copy.buf)
+  vim.wo[win].winfixbuf = true
+  if not ok then
+    api.nvim_buf_delete(copy.buf, { force = true })
+    notify("Could not separate Explorer tabs: " .. tostring(err))
+    return view
+  end
+  view.focus[tab] = nil
+  render(copy)
+  return copy
+end
+
 function M.open(opts)
   M.setup()
   opts = opts or {}
   local tab, origin = api.nvim_get_current_tabpage(), api.nvim_get_current_win()
   local view, win = current_view()
   local filename = navigation.file(origin, tab) or (view and navigation.file(view.targets[tab], tab))
+  local saved = remembered[tab]
   local root = opts.cwd
   if not root or root == "" then
-    root = view and view.root or navigation.root(filename)
+    local restore = saved and vim.fn.isdirectory(saved.root) == 1
+      and (saved.pinned or not filename or navigation.under(saved.root, filename))
+    root = (view and view.root) or (restore and saved.root) or navigation.root(filename)
   end
   root = vim.fs.normalize(vim.fn.fnamemodify(root, ":p"), { expand_env = false })
   if vim.fn.isdirectory(root) == 0 then notify("Directory not found: " .. paths.display(root)); return end
@@ -578,22 +683,13 @@ function M.open(opts)
     return view
   end
   if vim.o.columns < 60 then notify("Explorer requires a window of at least 60 columns."); return end
-  view = { root = root, targets = { [tab] = origin }, hidden = options.show_hidden, focus = {},
-    cache = {}, expanded = { [root] = true }, pending = {}, rows = {}, positions = {}, editor_options = {} }
+  view = create_view(root, saved)
+  view.targets[tab] = origin
+  remembered[tab] = nil
   for name in pairs(tree_options) do view.editor_options[name] = vim.wo[origin][name] end
-  view.buf = api.nvim_create_buf(false, true)
-  api.nvim_buf_set_name(view.buf, "Explorer://" .. view.buf)
-  vim.bo[view.buf].filetype = "explorer"
-  vim.bo[view.buf].bufhidden = "wipe"
-  vim.bo[view.buf].swapfile = false
-  vim.bo[view.buf].undofile = false
-  vim.bo[view.buf].undolevels = -1
-  views[view.buf] = view
   local ok, err = pcall(function()
     win = api.nvim_open_win(view.buf, true, { split = "left", win = -1, width = math.min(options.width, math.floor(vim.o.columns / 3)) })
     for name, value in pairs(tree_options) do vim.wo[win][name] = value end
-    vim.b[view.buf].explorer_root = root
-    maps(view)
     refresh_git(view)
     start_poll()
     reveal(view, win, filename, true)
@@ -630,7 +726,12 @@ function M.reveal()
   local tab = api.nvim_get_current_tabpage()
   local file = navigation.file(api.nvim_get_current_win(), tab) or (view and navigation.file(view.targets[tab], tab))
   if not file then notify("No file to reveal."); return end
-  local root = view and navigation.under(view.root, file) and view.root or navigation.root(file)
+  local state = view or remembered[tab]
+  if state and vim.fn.isdirectory(state.root) == 0 then state = nil end
+  local root = state and (state.pinned or navigation.under(state.root, file)) and state.root or navigation.root(file)
+  if state and state.pinned and not navigation.under(state.root, file) then
+    notify("File outside pinned root. Press P in Explorer to unpin.")
+  end
   M.open({ cwd = root })
 end
 
@@ -638,7 +739,7 @@ function M.status()
   local view = current_view()
   return { icons = options.icons, show_hidden = options.show_hidden, width = options.width,
     git = vim.deepcopy(options.git), follow = vim.deepcopy(options.follow), options = vim.deepcopy(options),
-    root = view and view.root, hidden = view and view.hidden,
+    root = view and view.root, hidden = view and view.hidden, pinned = view and view.pinned,
     reason = view and view.git and view.git.reason, open = view ~= nil }
 end
 
@@ -660,6 +761,7 @@ function M.setup(opts)
     local view, tree_win = current_view()
     if not view then return end
     local tab, win = api.nvim_get_current_tabpage(), api.nvim_get_current_win()
+    if event.event == "TabEnter" then view = separate_tab(view, tree_win, tab) end
     if win == tree_win then view.focus[tab] = win; return end
     if not navigation.editor(win, tab) then return end
     view.targets[tab] = win
@@ -675,6 +777,18 @@ function M.setup(opts)
         or api.nvim_win_get_tabpage(target) ~= active then target = tree_window(view) end
       reveal(view, target, navigation.file(editor, active), false)
     end)
+  end })
+  api.nvim_create_autocmd("WinClosed", { group = group, callback = function(event)
+    local win = tonumber(event.match)
+    if not next(views) or not win or not api.nvim_win_is_valid(win) then return end
+    local view = views[api.nvim_win_get_buf(win)]
+    if not view then return end
+    local tab = api.nvim_win_get_tabpage(win)
+    if #windows(view, tab) == 1 then
+      remembered[tab] = { root = view.root, hidden = view.hidden, pinned = view.pinned,
+        expanded = view.expanded }
+    end
+    view.pending[win] = nil
   end })
   api.nvim_create_autocmd("BufWipeout", { group = group, callback = function(event)
     local view = views[event.buf]
@@ -695,6 +809,9 @@ function M.setup(opts)
     for _, view in pairs(views) do if view.git then git.cancel(view.git) end end
   end })
   api.nvim_create_autocmd("TabClosed", { group = group, callback = function()
+    for tab in pairs(remembered) do
+      if not api.nvim_tabpage_is_valid(tab) then remembered[tab] = nil end
+    end
     for _, view in pairs(views) do
       for tab in pairs(view.targets) do
         if not api.nvim_tabpage_is_valid(tab) then view.targets[tab], view.focus[tab] = nil, nil end
