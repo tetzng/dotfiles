@@ -76,12 +76,8 @@ brew "git-lfs"
 brew "git-secrets"
 # GNU Privacy Guard (OpenPGP)
 brew "gnupg"
-# Open source programming language to build simple/reliable/efficient software
-brew "go"
 # Task is a task runner/build tool that aims to be simpler and easier to use
 brew "go-task"
-# Smarter Dockerfile linter to validate best practices
-brew "hadolint"
 # Post-modern modal text editor
 brew "helix"
 # Agent multiplexer that lives in your terminal
@@ -280,7 +276,6 @@ go "github.com/go-fuego/fuego/cmd/fuego"
 go "github.com/mitsuhiko/gh-issue-sync/cmd/gh-issue-sync"
 go "github.com/ramya-rao-a/go-outline"
 go "golang.org/x/tools/cmd/goimports"
-go "github.com/golangci/golangci-lint/cmd/golangci-lint"
 go "github.com/pressly/goose/v3/cmd/goose"
 go "golang.org/x/tools/gopls"
 go "golang.org/x/vuln/cmd/govulncheck"
