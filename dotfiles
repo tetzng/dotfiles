@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Read-only checks for this dotfiles checkout."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+
+ROOT = Path(__file__).resolve().parent
+CONFIG = ROOT / ".config"
+JJ = ["jj", "--ignore-working-copy", "--no-integrate-operation"]
+MANAGED = ("go", "hadolint", "golangci-lint")
+
+
+def run(*args, source=None):
+    result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True, errors="replace")
+    if result.returncode:
+        context = f" for {source}" if source else ""
+        raise ValueError(f"{args[0]} failed{context} (exit {result.returncode})")
+    return result.stdout.rstrip("\n")
+
+
+def read_toml(path):
+    try:
+        with path.open("rb") as stream:
+            return tomllib.load(stream)
+    except (tomllib.TOMLDecodeError, UnicodeError):
+        raise ValueError(f"Invalid TOML in {path.relative_to(ROOT)}") from None
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def identity():
+    def git(key):
+        return run("git", "config", "--file", CONFIG / "git/config", "--get", key)
+
+    jj = read_toml(CONFIG / "jj/config.toml")
+    email, key = git("user.email"), git("user.signingkey")
+    require(email == jj["user"]["email"] and email.endswith("@users.noreply.github.com"),
+            "Git and jj must use the same GitHub noreply identity")
+    require(git("commit.gpgsign") == "true" and jj["signing"]["behavior"] == "own",
+            "Expected signed Git and jj commits")
+    require(key and key == jj["signing"]["key"] and jj["signing"]["backend"] == "gpg",
+            "Expected the same GPG key for Git and jj")
+    return email, key
+
+
+def inventory():
+    tools = read_toml(CONFIG / "mise/config.toml")["tools"]
+    seen = set()
+    for n, line in enumerate((ROOT / "Brewfile").read_text().splitlines(), 1):
+        if not line or line.startswith("#"):
+            continue
+        match = re.fullmatch(r'(tap|brew|cask|go) "([^"]+)"(?:, .+)?', line)
+        require(match, f"Unexpected Brewfile entry on line {n}")
+        kind, name = match.groups()
+        require((kind, name) not in seen, f"Duplicate {kind} entry on line {n}")
+        seen.add((kind, name))
+        if kind in ("brew", "go"):
+            require(name.split("/")[-1] not in MANAGED, f"Entry on line {n} belongs to mise")
+    for owner in ("tap", "brew", "cask", "go"):
+        require(any(kind == owner for kind, _ in seen), f"Missing {owner} entries")
+    require(all(name in tools for name in MANAGED), "Missing mise tools")
+    print(f"Checked {len(seen)} Brewfile entries")
+
+
+def check():
+    paths = run("git", "ls-files", "-z").split("\0")
+    for name in filter(None, paths):
+        path = ROOT / name
+        if path.suffix == ".toml":
+            read_toml(path)
+        elif path.suffix in {".yml", ".yaml"}:
+            run("ruby", "-ryaml", "-e", "YAML.parse_stream(File.read(ARGV[0]))", path, source=name)
+        elif path.suffix == ".fish":
+            run("fish", "-n", path, source=name)
+        elif path.suffix == ".sh":
+            run("sh", "-n", path, source=name)
+        elif path.suffix == ".zsh" or path.name in {".zshenv", ".zprofile", ".zshrc", ".zpath"}:
+            run("zsh", "-fn", path, source=name)
+        elif path.suffix == ".js":
+            run("node", "--check", path, source=name)
+    run("ruby", "-c", "Brewfile", source="Brewfile")
+    identity()
+    inventory()
+    print("Configuration syntax and signing defaults passed")
+
+
+def doctor():
+    email, key = identity()
+    inventory()
+    warnings = []
+    errors = []
+    for name in "brew fish zsh mise git jj gpg nvim rg fzf bat fd go tmux".split():
+        if not shutil.which(name):
+            errors.append(f"Missing {name}")
+    for name in MANAGED:
+        found = set()
+        for folder in os.get_exec_path():
+            exe = Path(folder) / name
+            if exe.is_file() and os.access(exe, os.X_OK):
+                resolved = exe.resolve()
+                if "mise" in resolved.parts:
+                    found.add("mise")
+                else:
+                    found.add(str(resolved))
+        if len(found) > 1:
+            warnings.append(f"Multiple providers for {name}. Run whichall {name}")
+    if not os.access(CONFIG / "prompt/bin/dotfiles-prompt", os.X_OK):
+        warnings.append("Build the prompt with sh .config/prompt/build.sh")
+    if not shutil.which("infocmp") or subprocess.run(
+        ["infocmp", "tmux-256color"], capture_output=True
+    ).returncode:
+        warnings.append("No tmux-256color terminfo")
+    if shutil.which("git") and shutil.which("jj"):
+        for setting, expected in (("user.email", email), ("user.signingkey", key),
+                                  ("commit.gpgsign", "true")):
+            if run("git", "config", "--get", setting) != expected:
+                errors.append(f"Unexpected active Git {setting}")
+        for setting, expected in (("user.email", email), ("signing.key", key),
+                                  ("signing.backend", "gpg"), ("signing.behavior", "own")):
+            if run(*JJ, "config", "get", setting) != expected:
+                errors.append(f"Unexpected active jj {setting}")
+    if shutil.which("gpg") and subprocess.run(
+        ["gpg", "--batch", "--no-auto-check-trustdb", "--list-secret-keys", key],
+        capture_output=True
+    ).returncode:
+        errors.append("Configured signing key unavailable")
+    for warning in warnings:
+        print("Warning", warning)
+    for error in errors:
+        print("Error", error)
+    print(f"{len(warnings)} warnings, {len(errors)} errors")
+    return int(bool(errors))
+
+
+def preflight(base, target):
+    def revision(spec):
+        value = run(*JJ, "log", "--no-graph", "-r", spec, "-T", "commit_id")
+        require(re.fullmatch("[0-9a-f]{40}", value), "Select exactly one revision")
+        return value
+
+    email, key = identity()
+    start, end = revision(base), revision(target)
+    revs = f"{start}..{end}"
+    remote = run("git", "remote", "get-url", "--push", "origin")
+    public = remote in {"git@github.com:tetzng/dotfiles.git", "https://github.com/tetzng/dotfiles.git"}
+    print("Origin", "github.com/tetzng/dotfiles" if public else "custom remote (URL hidden)")
+    print(f"Local comparison {revs}")
+    print("No fetch or push. Uncommitted edits are excluded.")
+    failed = False
+    commits = run("git", "rev-list", "--reverse", revs, "--").splitlines()
+    print(f"{len(commits)} outgoing commits")
+    for sha in commits:
+        record = run("git", "show", "-s", "--format=%G?%x00%GP%x00%ae%x00%ce", sha)
+        state, fingerprint, author, committer = record.split("\0", 3)
+        signed = state in ("G", "U") and fingerprint == key
+        ok = signed and author == email and committer == email
+        print(sha[:10], "OK" if ok else "CHECK", f"signature={state}",
+              f"author={author == email}", f"committer={committer == email}")
+        failed |= not ok
+    if commits:
+        print(run("git", "diff", "--stat", f"{start}...{end}", "--"))
+        run("git", "diff", "--check", f"{start}...{end}", "--")
+        if shutil.which("gitleaks"):
+            run("gitleaks", "git", "--redact", f"--log-opts={revs}", ".")
+            print("Local secret scan passed")
+        else:
+            print("Local secret scan skipped. Install gitleaks for an offline scan.")
+    return int(failed)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="Inspect installed tools and effective identities")
+    commands.add_parser("check", help="Check tracked configuration and tool ownership")
+    compare = commands.add_parser("preflight", help="Inspect a local range of jj revisions")
+    compare.add_argument("--base", default="main@origin")
+    compare.add_argument("--target", default="@-")
+    args = parser.parse_args()
+    if args.command == "preflight":
+        return preflight(args.base, args.target)
+    if args.command == "check":
+        return check()
+    return doctor()
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, KeyError, ValueError) as error:
+        sys.exit(str(error))

@@ -58,3 +58,47 @@ fish --no-config tests/fish/update_all_test.fish
 (cd .config/prompt && go test ./...)
 sh .config/nvim/tests/run.sh
 ```
+
+## Setting up a Mac
+
+1. Install the Xcode Command Line Tools, Homebrew and mise. Keep the mise
+   executable at `~/.local/bin/mise`. The shell configuration assumes Apple
+   Silicon Homebrew under `/opt/homebrew`.
+2. Clone this repository into `~/dev/dotfiles` and enter the checkout. Inspect existing dotfiles
+   before linking them. Back up existing configuration, including local
+   profiles, IME dictionaries and signing material outside the repository.
+3. If the destinations are unused, link the shared configuration with
+   `ln -s "$PWD/.config" "$HOME/.config"` and
+   `ln -s "$PWD/.zshenv" "$HOME/.zshenv"`. The configuration directory also
+   receives application state. Check the ignore rules before adding paths.
+4. Run `mise install`, then `mise exec -- brew bundle --file=Brewfile`.
+   Review the Brewfile first. It includes GUI applications. Once jj is
+   installed, run `jj git init --colocate` for a Git-only clone. Restore local
+   secrets and signing keys separately. Confirm the active Git and jj
+   identities before making a commit.
+5. Run `mise exec -- sh .config/prompt/build.sh`, open a new shell and run
+   `./dotfiles doctor`. Check the terminal font, [pane keys](.config/tmux/README.md),
+   [fish navigation](.config/fish/README.md), and Japanese input. Restore
+   the active input method's dictionaries separately from the tracked layouts.
+
+## Local validation
+
+Use Python 3.11 or newer. Run `./dotfiles check` to parse tracked shell,
+JavaScript, TOML and YAML files and verify Brewfile ownership and signing
+defaults. This needs Git, fish, zsh, Ruby and Node.js. Run `./dotfiles doctor`
+to check the current machine. It checks the signing key's availability
+without exporting it. A warning about duplicate providers can persist
+after removing a declaration from the Brewfile.
+
+Run `./dotfiles preflight --target @-` from the jj workspace containing
+your changes. The base defaults to the local `main@origin`. Specify another
+bookmark with `--base` when needed. This checks commits against the configured
+personal GPG fingerprint and noreply address. An upstream web merge can have
+a distinct valid GitHub signature. Refresh stale references explicitly with
+`jj git fetch`. The command never pushes. It uses Gitleaks when available
+and reports a skipped local scan otherwise.
+
+Write documentation, commit messages and PR descriptions in English. Create
+signed changes in a separate jj workspace. Publish only the intended bookmark,
+review the draft and checks, and use squash merge by default. Verify the
+resulting commit and the main branch checks after merging.
