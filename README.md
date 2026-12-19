@@ -24,6 +24,18 @@ and zoxide enabled. This configuration requires fish 4.4 or later.
 Both shells use mise at `~/.local/bin/mise` and the terminal's ANSI palette.
 Open a new shell after changing prompt integrations.
 
+Both shells prefer mise's shims before user binaries and respect
+`MISE_DATA_DIR` or `XDG_DATA_HOME`. Run
+`fish --no-config tests/fish/environment_test.fish` to check the shared
+editor defaults and path order in a temporary home.
+
+In fish, use `atuin search -i --filter-mode workspace` to limit history
+to a project and `atuin search -i --filter-mode session` for the current
+session. The default search stays global. Atuin skips common inline
+credential arguments and commands run inside `.ssh`, `.gnupg`, `.aws`
+and `.password-store`. These filters apply to new Atuin entries only.
+Keep secrets out of command arguments. The shells have their own histories.
+
 `update_all` updates Homebrew, Rust, tldr, GitHub CLI extensions, mise, and fish
 completions. Run `update_all --help` for section selection and cleanup options.
 
