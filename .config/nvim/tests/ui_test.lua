@@ -92,6 +92,51 @@ test("narrow windows keep filename and unsaved state while dropping optional Git
   vim.cmd.close()
 end)
 
+test("repository paths survive a nested working directory without filesystem or Git calls in render", function()
+  vim.fn.mkdir(root .. "/worktree/src", "p")
+  vim.fn.writefile({ "gitdir: ../metadata" }, root .. "/worktree/.git")
+  vim.api.nvim_cmd({ cmd = "cd", args = { root .. "/worktree/src" } }, {})
+  open("worktree/src/entry.lua")
+  local system, stat = vim.system, vim.uv.fs_stat
+  local calls = 0
+  vim.system = function(...) calls = calls + 1; return system(...) end
+  vim.uv.fs_stat = function(...) calls = calls + 1; return stat(...) end
+  local ok, result = pcall(rendered)
+  vim.system, vim.uv.fs_stat = system, stat
+  vim.api.nvim_cmd({ cmd = "cd", args = { root } }, {})
+  assert(ok and calls == 0)
+  assert(result.str:find("src/entry.lua", 1, true) and not result.str:find("worktree/", 1, true), result.str)
+  vim.api.nvim_buf_set_name(0, root .. "/moved.lua")
+  assert(rendered().str:find("moved.lua", 1, true) and not rendered().str:find("entry.lua", 1, true))
+end)
+
+test("progress, exceptional encodings and line endings, and large file sizes follow buffer text", function()
+  local buf = open("format.txt")
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "one", "two", "three", "four" })
+  vim.api.nvim_win_set_cursor(0, { 2, 0 })
+  vim.bo.fileencoding, vim.bo.fileformat = "euc-jp", "dos"
+  local text = rendered().str
+  assert(text:find("50%", 1, true) and text:find("euc-jp", 1, true) and text:find("CRLF", 1, true), text)
+  vim.bo.fileencoding, vim.bo.fileformat = "utf-8", "unix"
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { string.rep("x", 1024 * 1024 + 1) })
+  text = rendered().str
+  assert(text:find("MiB", 1, true) and not text:find("utf-8", 1, true) and not text:find("LF", 1, true), text)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "short" })
+  assert(not rendered().str:find("MiB", 1, true))
+end)
+
+test("recording and read-only state have distinct highlights", function()
+  open("record.txt")
+  vim.bo.readonly = true
+  vim.cmd.normal({ args = { "qa" }, bang = true })
+  local recording = rendered()
+  vim.cmd.normal({ args = { "q" }, bang = true })
+  assert(recording.str:find("REC @a", 1, true) and not rendered().str:find("REC", 1, true), recording.str)
+  local seen = {}
+  for _, hl in ipairs(recording.highlights) do seen[hl.group] = true end
+  assert(seen.ReaderStatusRecording and seen.ReaderStatusReadonly)
+end)
+
 test("unnamed and special buffers use readable labels", function()
   open()
   assert(rendered().str:find("[No Name]", 1, true))

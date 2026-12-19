@@ -149,6 +149,158 @@ test("close others preserves dirty and special buffers and all windows", functio
   vim.cmd.only()
 end)
 
+test("only prose wraps by default and the cursor line follows the active editor", function()
+  for _, name in ipairs({ "readme.md", "notes.txt", "log.log", "data.json", "code.lua" }) do
+    edit(name)
+    local prose = name == "readme.md" or name == "notes.txt"
+    assert(vim.wo.wrap == prose and vim.wo.linebreak == prose, name)
+  end
+  local first = api.nvim_get_current_win()
+  vim.cmd.vsplit()
+  local second = api.nvim_get_current_win()
+  assert(vim.wo.cursorline and not vim.wo[first].cursorline)
+  vim.cmd.wincmd("p")
+  assert(vim.wo.cursorline and not vim.wo[second].cursorline)
+  vim.cmd.only()
+  local text = edit("manual.txt")
+  vim.wo[0][0].wrap = false
+  local other = edit("other.lua")
+  api.nvim_set_current_buf(text)
+  assert(not vim.wo.wrap, "the chosen wrap setting was lost")
+  vim.cmd.ReadingToggle()
+  local inactive = api.nvim_open_win(other, false, { split = "right" })
+  assert(vim.wo.cursorline and not vim.wo[inactive].cursorline)
+  assert(vim.wo[inactive].number and not vim.wo[inactive].wrap)
+  vim.cmd.ReadingToggle()
+  vim.cmd.only()
+end)
+
+test("prose defaults preserve independent wrap choices when a file is revisited across splits", function()
+  local first = api.nvim_get_current_win()
+  local notes = edit("split notes.txt")
+  vim.cmd("setlocal nowrap nolinebreak")
+  edit("split code.lua")
+  vim.cmd.vsplit()
+  local second = api.nvim_get_current_win()
+  api.nvim_set_current_buf(notes)
+  assert(vim.wo.wrap and vim.wo.linebreak)
+  api.nvim_set_current_win(first)
+  api.nvim_set_current_buf(notes)
+  local kept = not vim.wo.wrap and not vim.wo.linebreak
+  assert(vim.wo[second].wrap and vim.wo[second].linebreak)
+  vim.cmd.only()
+  assert(kept, "the second split reset the first split's settings")
+end)
+
+test("relative numbers return after Esc or Ctrl-C leaves Insert or Replace mode", function()
+  edit("numbers.txt")
+  assert(vim.wo.number and not vim.wo.relativenumber)
+  vim.cmd.RelativeNumberToggle()
+  assert(vim.wo.number and vim.wo.relativenumber)
+  for _, sequence in ipairs({ "i<Esc>", "i<C-C>", "R<Esc>", "R<C-C>" }) do
+    local absolute
+    api.nvim_create_autocmd("InsertEnter", { once = true, callback = function()
+      absolute = vim.wo.number and not vim.wo.relativenumber
+    end })
+    keys(sequence)
+    assert(absolute and vim.wo.number and vim.wo.relativenumber, sequence)
+    assert(vim.w.reader_relative == nil, sequence .. " left stale numbering state")
+  end
+  vim.cmd.RelativeNumberToggle()
+  keys("i<Esc>i<C-C>")
+  assert(vim.wo.number and not vim.wo.relativenumber)
+end)
+
+test("reading view restores local options in each split and on buffer changes", function()
+  local buf = edit("reading.lua")
+  vim.wo[0][0].signcolumn = "yes"
+  vim.cmd.RelativeNumberToggle()
+  local function restored()
+    return vim.wo.number and vim.wo.relativenumber and vim.wo.signcolumn == "yes"
+      and not vim.wo.wrap and not vim.wo.linebreak and vim.wo.list
+  end
+  assert(restored())
+  vim.cmd.ReadingToggle()
+  assert(not vim.wo.number and not vim.wo.relativenumber and not vim.wo.list)
+  assert(vim.wo.signcolumn == "no" and vim.wo.wrap and vim.wo.linebreak)
+  vim.cmd.vsplit()
+  vim.cmd.ReadingToggle()
+  assert(restored())
+  vim.cmd.close()
+  assert(not vim.wo.number and vim.wo.wrap)
+  local sibling = api.nvim_open_win(api.nvim_create_buf(true, false), false, { split = "below" })
+  api.nvim_set_current_win(sibling)
+  vim.cmd.ReadingToggle()
+  assert(not vim.wo.number and vim.wo.wrap)
+  vim.cmd.close()
+  vim.cmd.ReadingToggle()
+  edit("another.lua")
+  assert(vim.wo.number and not vim.wo.wrap and vim.wo.list)
+  api.nvim_set_current_buf(buf)
+  assert(restored() and not vim.bo.modified)
+  vim.cmd.RelativeNumberToggle()
+end)
+
+test("search and half-page motions center results and Esc clears the highlight", function()
+  local buf = edit("motions.txt")
+  local lines = {}
+  for i = 1, 240 do lines[i] = i % 40 == 0 and "needle" or "other" end
+  api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  local function centered()
+    return math.abs(vim.fn.winline() - api.nvim_win_get_height(0) / 2) <= 1
+  end
+  keys("/needle<CR>2n")
+  assert(vim.fn.line(".") == 120 and centered())
+  keys("N")
+  assert(vim.fn.line(".") == 80 and centered())
+  keys("zt<C-d>")
+  assert(vim.fn.line(".") > 80 and centered())
+  keys("zb<C-u>")
+  assert(vim.fn.line(".") == 80 and centered())
+  assert(vim.v.hlsearch == 1)
+  keys("<Esc>")
+  assert(vim.v.hlsearch == 0 and vim.fn.getreg("/") == "needle")
+end)
+
+test("yanks briefly highlight the copied text without changing it", function()
+  local buf = edit("copy.txt")
+  local function highlighted()
+    for _, mark in ipairs(api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
+      if mark[4].hl_group == "IncSearch" then return true end
+    end
+    return false
+  end
+  local clipboard = vim.o.clipboard
+  vim.o.clipboard = ""
+  keys('"ayy')
+  vim.o.clipboard = clipboard
+  assert(vim.fn.getreg("a") == "line one\n" and highlighted() and not vim.bo.modified)
+  assert(vim.wait(600, function() return not highlighted() end, 10))
+end)
+
+test("scratch windows retain local options, search behavior and Esc mappings", function()
+  edit("normal.txt")
+  local scratch = api.nvim_create_buf(false, true)
+  local win = api.nvim_open_win(scratch, true, { split = "below" })
+  local opts = vim.wo[win][0]
+  opts.number, opts.cursorline, opts.wrap = false, false, false
+  opts.scrolloff = 0
+  vim.bo.filetype = "text"
+  vim.cmd.RelativeNumberToggle()
+  vim.cmd.ReadingToggle()
+  vim.cmd.wincmd("p")
+  api.nvim_set_current_win(win)
+  assert(not opts.number and not opts.relativenumber and not opts.cursorline and not opts.wrap)
+  api.nvim_buf_set_lines(scratch, 0, -1, false, vim.fn["repeat"]({ "match" }, 100))
+  api.nvim_win_set_cursor(win, { 50, 0 })
+  keys("zt/match<CR>n")
+  assert(vim.fn.line(".") == 52 and vim.fn.winline() < api.nvim_win_get_height(win) / 2)
+  local closed
+  vim.keymap.set("n", "<Esc>", function() closed = true; vim.cmd.close() end, { buffer = scratch })
+  keys("<Esc>")
+  assert(closed and not api.nvim_win_is_valid(win))
+end)
+
 test("zoom restores nested split sizes and discards stale layouts", function()
   vim.cmd.vsplit()
   vim.cmd.split()

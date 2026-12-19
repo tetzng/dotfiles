@@ -3,6 +3,8 @@ require("config.preferences").load()
 vim.cmd.colorscheme("catppuccin")
 
 require("config.keymaps")
+require("config.files").setup()
+require("config.reading").setup()
 require("config.startup").setup()
 require("config.reader")
 require("config.git").setup()

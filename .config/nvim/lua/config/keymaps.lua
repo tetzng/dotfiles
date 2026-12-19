@@ -1,5 +1,13 @@
 vim.keymap.set("n", "j", "v:count == 0 ? 'gj' : 'j'", { expr = true, silent = true })
 vim.keymap.set("n", "k", "v:count == 0 ? 'gk' : 'k'", { expr = true, silent = true })
+for _, key in ipairs({ "n", "N", "<C-d>", "<C-u>" }) do
+  vim.keymap.set("n", key, function()
+    return require("config.reading").editor() and key .. "zz" or key
+  end, { expr = true, silent = true, desc = "Center the cursor after " .. key })
+end
+vim.keymap.set("n", "<Esc>", function()
+  return require("config.reading").editor() and "<Cmd>nohlsearch<CR><Esc>" or "<Esc>"
+end, { expr = true, silent = true, desc = "Clear search highlighting" })
 vim.keymap.set("n", "<C-p>", "<Cmd>SearchFiles<CR>", { desc = "Find files with preview" })
 vim.keymap.set("n", "<leader>ff", "<Cmd>SearchGrep<CR>", { desc = "Search text with preview" })
 vim.keymap.set("n", "<leader>fF", "<Cmd>SearchLiteral<CR>", { desc = "Search literal text with preview" })

@@ -3,9 +3,9 @@ set -eu
 
 config_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 case "${1:-all}" in
-  all) suites="startup settings search navigation explorer explorer_decor explorer_ignored buffers operations actions git blame reader markdown ui mouse integration" ;;
-  startup|settings|search|navigation|explorer|explorer_decor|explorer_ignored|buffers|operations|actions|git|blame|reader|markdown|ui|mouse|integration) suites="$1" ;;
-  *) printf 'Usage: %s [all|startup|settings|search|navigation|explorer|explorer_decor|explorer_ignored|buffers|operations|actions|git|blame|reader|markdown|ui|mouse|integration]\n' "$0" >&2; exit 2 ;;
+  all) suites="startup settings safety search navigation explorer explorer_decor explorer_ignored buffers operations actions git blame reader markdown ui mouse integration" ;;
+  startup|settings|safety|search|navigation|explorer|explorer_decor|explorer_ignored|buffers|operations|actions|git|blame|reader|markdown|ui|mouse|integration) suites="$1" ;;
+  *) printf 'Usage: %s [all|startup|settings|safety|search|navigation|explorer|explorer_decor|explorer_ignored|buffers|operations|actions|git|blame|reader|markdown|ui|mouse|integration]\n' "$0" >&2; exit 2 ;;
 esac
 nvim_bin=$(NVIM_LOG_FILE=/dev/null nvim --headless -u NONE -n -i NONE -c 'lua io.write(vim.v.progpath)' -c qa)
 test_dir=$(mktemp -d "${TMPDIR:-/tmp}/nvim-config-test.XXXXXX")
