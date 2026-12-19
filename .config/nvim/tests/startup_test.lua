@@ -61,7 +61,7 @@ local markdown_marks = [[local ns=vim.api.nvim_get_namespaces()['reader-markdown
 test("startup keeps optional features unloaded and their commands discoverable", function()
   child(nil, nil, function(lua)
     unloaded(lua)
-    for _, command in ipairs({ "SearchFiles", "SearchGrep", "Explorer", "ExplorerReveal", "ExplorerRestore",
+    for _, command in ipairs({ "SearchFiles", "SearchGrep", "SearchLiteral", "Explorer", "ExplorerReveal", "ExplorerRestore",
       "ExplorerIconsToggle", "ExplorerGitToggle", "MarkdownToggle" }) do
       assert(lua("return vim.fn.exists(':' .. ...) == 2", command), command .. " is missing")
     end

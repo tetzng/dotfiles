@@ -12,10 +12,21 @@ function M.setup()
   if initialized then return end
   initialized = true
   require("config.explorer.buffers").setup()
+  local visits = api.nvim_create_augroup("ReaderVisits", { clear = true })
   api.nvim_create_autocmd("BufEnter", {
-    group = api.nvim_create_augroup("ReaderVisits", { clear = true }),
+    group = visits,
     callback = function(event)
       if vim.bo[event.buf].buftype == "" then vim.b[event.buf].reader_visit = vim.uv.hrtime() end
+    end,
+  })
+  api.nvim_create_autocmd("BufReadPost", {
+    group = visits,
+    callback = function(event)
+      local buf, opts = event.buf, vim.bo[event.buf]
+      if buf ~= api.nvim_get_current_buf() or opts.buftype ~= "" or opts.binary or vim.wo.diff
+        or opts.filetype:find("commit") or opts.filetype == "gitrebase" then return end
+      local mark = api.nvim_buf_get_mark(buf, '"')
+      if mark[1] >= 1 and mark[1] <= api.nvim_buf_line_count(buf) then api.nvim_win_set_cursor(0, mark) end
     end,
   })
 
