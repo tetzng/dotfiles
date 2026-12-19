@@ -250,7 +250,7 @@ end
 local function set_root(view, root)
   view.root, view.cache, view.expanded, view.pending = root, {}, { [root] = true }, {}
   vim.b[view.buf].explorer_root = root
-  view.markers = appearance.buffers(root)
+  appearance.read_buffers(view)
   refresh_git(view)
 end
 
@@ -402,7 +402,7 @@ local function changed(src, dst, origin, aliases)
       view.current = (dst or not affected(view.current)) and remap_inside(view, view.current) or nil
     end
     view.cache = {}
-    view.markers = appearance.buffers(view.root)
+    appearance.read_buffers(view)
     vim.b[view.buf].explorer_root = view.root
     if view == origin and dst and tree.contains(view.root, dst) then
       local win = tree_window(view)
@@ -639,8 +639,8 @@ end
 
 local function create_view(root, saved)
   local view = { root = root, targets = {}, hidden = options.show_hidden, focus = {},
-    markers = appearance.buffers(root),
     pinned = false, cache = {}, expanded = { [root] = true }, pending = {}, rows = {}, positions = {}, editor_options = {} }
+  appearance.read_buffers(view)
   if saved and saved.root == root then
     view.hidden, view.pinned, view.expanded = saved.hidden, saved.pinned, vim.deepcopy(saved.expanded)
   end
@@ -716,7 +716,7 @@ function M.open(opts)
     for name, value in pairs(tree_options) do vim.wo[win][name] = value end
     refresh_git(view)
     start_poll()
-    watch.start(current_view, render)
+    watch.start(current_view, render, appearance.check_buffers)
     reveal(view, win, filename, true)
   end)
   if not ok then
@@ -802,9 +802,8 @@ function M.setup(opts)
     "BufUnload", "BufDelete", "BufWipeout", "TabEnter" }, { group = group, callback = refresh_buffers })
   if vim.fn.exists("##BufModifiedSet") == 1 then
     api.nvim_create_autocmd("BufModifiedSet", { group = group, callback = refresh_buffers })
-  else
-    api.nvim_create_autocmd("OptionSet", { group = group, pattern = "modified", callback = refresh_buffers })
   end
+  api.nvim_create_autocmd("OptionSet", { group = group, pattern = "modified", callback = refresh_buffers })
   api.nvim_create_autocmd({ "BufEnter", "WinEnter", "TabEnter", "BufFilePost" }, { group = group, callback = function(event)
     if not next(views) or event.buf ~= api.nvim_get_current_buf() then return end
     local view, tree_win = current_view()

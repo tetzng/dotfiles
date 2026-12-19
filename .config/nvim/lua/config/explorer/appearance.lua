@@ -4,6 +4,7 @@ local git = require("config.explorer.git")
 local navigation = require("config.explorer.navigation")
 local namespace = api.nvim_create_namespace("SelfExplorer")
 local current_namespace = api.nvim_create_namespace("SelfExplorerCurrent")
+local check_hidden_buffers = vim.fn.exists("##BufModifiedSet") == 1
 local icons = {
   lua = { "", "Blue" }, py = { "", "Yellow" }, rb = { "", "Red" },
   go = { "", "Teal" }, rs = { "", "Peach" }, js = { "", "Yellow" },
@@ -83,16 +84,21 @@ function M.current(view, enabled)
   end
 end
 
-function M.buffers(root)
-  local markers, real_root = {}, vim.uv.fs_realpath(root)
+function M.read_buffers(view)
+  local markers, real_root = {}, vim.uv.fs_realpath(view.root)
+  local tracked = check_hidden_buffers and {} or nil
   for _, buf in ipairs(api.nvim_list_bufs()) do
     if api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" then
       local file = api.nvim_buf_get_name(buf)
-      local path = file ~= "" and navigation.under(root, file, real_root)
-      if path then markers[path] = vim.bo[buf].modified and "modified" or markers[path] or "open" end
+      local path = file ~= "" and navigation.under(view.root, file, real_root)
+      if path then
+        local modified = vim.bo[buf].modified
+        markers[path] = modified and "modified" or markers[path] or "open"
+        if tracked then tracked[#tracked + 1] = { buf = buf, modified = modified } end
+      end
     end
   end
-  return markers
+  view.markers, view.tracked = markers, tracked
 end
 
 local function update_badges(view, i, status)
@@ -114,7 +120,7 @@ end
 
 function M.refresh_buffers(view)
   local previous = view.markers
-  view.markers = M.buffers(view.root)
+  M.read_buffers(view)
   local function update(path)
     local i = view.positions[path]
     if i then update_badges(view, i, git.status(view.git, path)) end
@@ -124,6 +130,18 @@ function M.refresh_buffers(view)
   end
   for path in pairs(previous) do
     if not view.markers[path] then update(path) end
+  end
+end
+
+function M.check_buffers(view, limit)
+  if not view.tracked then return end
+  for _ = 1, math.min(limit, #view.tracked) do
+    view.next_buffer = (view.next_buffer or 0) % #view.tracked + 1
+    local item = view.tracked[view.next_buffer]
+    if not api.nvim_buf_is_loaded(item.buf) or vim.bo[item.buf].modified ~= item.modified then
+      M.refresh_buffers(view)
+      return
+    end
   end
 end
 

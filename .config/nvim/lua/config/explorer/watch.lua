@@ -3,7 +3,7 @@ local tree = require("config.explorer.tree")
 local INTERVAL_MS, MAX_CHECKS = 700, 16
 local timer
 
-function M.start(current, render)
+function M.start(current, render, check_buffers)
   if timer then return end
   local active, running = vim.uv.new_timer(), 0
   timer = active
@@ -31,6 +31,7 @@ function M.start(current, render)
     if active ~= timer then return end
     local view = current()
     if not view or not view.directories then return end
+    check_buffers(view, MAX_CHECKS)
     for _ = 1, math.min(MAX_CHECKS - running, #view.directories) do
       view.next_check = (view.next_check or 0) % #view.directories + 1
       local path = view.directories[view.next_check]
