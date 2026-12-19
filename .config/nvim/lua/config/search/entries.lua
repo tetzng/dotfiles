@@ -21,7 +21,7 @@ function M.decode(record)
   if encoded == "!" then return { message = label } end
   local path, tag = M.path(encoded)
   line, col = tonumber(line), tonumber(col)
-  if not path or path == "" or line < 1 or col < 1 then return nil end
+  if not path or (path == "" and not tag) or line < 1 or col < 1 then return nil end
   return { path = path, tag = tag, lnum = line, col = col, text = label }
 end
 

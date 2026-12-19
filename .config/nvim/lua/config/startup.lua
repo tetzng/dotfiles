@@ -12,6 +12,12 @@ function M.setup()
   if initialized then return end
   initialized = true
   require("config.explorer.buffers").setup()
+  api.nvim_create_autocmd("BufEnter", {
+    group = api.nvim_create_augroup("ReaderVisits", { clear = true }),
+    callback = function(event)
+      if vim.bo[event.buf].buftype == "" then vim.b[event.buf].reader_visit = vim.uv.hrtime() end
+    end,
+  })
 
   search_command("SearchFiles", "files")
   search_command("SearchGrep", "grep")

@@ -41,6 +41,9 @@ results to quickfix, and Esc closes the window. Previews use saved file contents
 | Space fw | Start a literal search with the current word or Visual selection |
 | Space fp | Reopen the last nonempty query with its original scope and mode |
 | Space fc | Find staged, unstaged and untracked files in the Git worktree |
+| Space fr | Find recent files from this session and Neovim history |
+| Space fb / Space bm | List all / modified buffers, most recently used first |
+| Space fl | Find a line in the current buffer, including unsaved edits |
 
 Both text searches use smart case. Edit the query in the picker to refine it.
 Enter and Esc keep the query for this Neovim session. Esc leaves the file and
@@ -48,6 +51,12 @@ quickfix list unchanged.
 
 Space fc shows the two Git status columns and opens the destination of a rename.
 Deleted paths are omitted. The picker skips files that disappear before selection.
+
+Recent files exclude missing paths and common sensitive names such as `.env`,
+`.ssh` and private keys. This filter only applies to Space fr. Buffer pickers
+show `[+]` for unsaved changes and reuse the selected buffer. Their file previews
+show saved content. Space fl previews a temporary snapshot of the current text
+and discards it on close. It accepts up to 100,000 lines and 8 MiB of text.
 
 ## Explorer
 

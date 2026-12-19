@@ -4,7 +4,8 @@ local paths = require("config.paths")
 local worker = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/search/worker.lua"
 local PRIVATE_DIR_MODE = tonumber("700", 8)
 local active, previous
-local titles = { files = "Files", grep = "Search", literal = "Literal", changed = "Changes" }
+local titles = { files = "Files", grep = "Search", literal = "Literal", changed = "Changes",
+  recent = "Recent", buffers = "Buffers", modified = "Modified", lines = "Lines" }
 
 local function notify(message)
   vim.notify(message, vim.log.levels.WARN, { title = "Search" })
@@ -45,24 +46,28 @@ local function selected(result, session, query)
   local action, choices = result:sub(1, ending - 1), {}
   local live = session.mode == "grep" or session.mode == "literal"
   local tag, stale = live and vim.fn.sha256(query) or nil, false
+  local function valid(entry)
+    if session.buffers then return require("config.search.sources").resolve(session, entry) end
+    return entry.tag == tag and vim.fn.filereadable(entry.path) == 1
+  end
   for record in result:sub(ending + 1):gmatch("([^%z]+)%z") do
     local entry = entries.decode(record)
     if entry and entry.message then notify(entry.message)
-    elseif entry and (entry.tag ~= tag or vim.fn.filereadable(entry.path) == 0) then stale = true
+    elseif entry and not valid(entry) then stale = true
     elseif entry then choices[#choices + 1] = entry end
   end
   if stale then notify("Skipped stale search results. Search again to refresh.") end
   return action, choices
 end
 
-local function open_result(action, choices, root)
+local function open_result(action, choices, session)
   if #choices == 0 then return end
   if action == "ctrl-q" or #choices > 1 then
     local items = {}
     for _, entry in ipairs(choices) do
-      items[#items + 1] = { filename = entry.path, lnum = entry.lnum, col = entry.col, text = entry.text }
+      items[#items + 1] = { bufnr = entry.bufnr, filename = entry.path, lnum = entry.lnum, col = entry.col, text = entry.text }
     end
-    vim.fn.setqflist({}, " ", { title = "Search: " .. entries.display(root), items = items })
+    vim.fn.setqflist({}, " ", { title = "Search: " .. entries.display(session.root), items = items })
     if action == "ctrl-q" then vim.cmd.copen(); return end
   end
   local entry = choices[1]
@@ -76,12 +81,12 @@ local function open_result(action, choices, root)
       end
       if vim.bo.buftype ~= "" then vim.cmd.vnew() end
     end
-    local buf = vim.fn.bufadd(entry.path)
-    vim.fn.bufload(buf)
-    vim.bo[buf].buflisted = true
+    local buf = entry.bufnr or vim.fn.bufadd(entry.path)
+    if not entry.bufnr then vim.bo[buf].buflisted = true end
     local command = ({ ["ctrl-v"] = "vsplit", ["ctrl-x"] = "split", ["ctrl-t"] = "tabnew" })[action]
     if command then vim.api.nvim_cmd({ cmd = command }, {}) end
     vim.api.nvim_set_current_buf(buf)
+    if session.mode ~= "grep" and session.mode ~= "literal" and session.mode ~= "lines" then return end
     local line = math.min(entry.lnum, vim.api.nvim_buf_line_count(0))
     local text = vim.api.nvim_buf_get_lines(0, line - 1, line, false)[1] or ""
     vim.api.nvim_win_set_cursor(0, { line, math.min(entry.col - 1, #text) })
@@ -98,17 +103,17 @@ local function finish(session, code)
   end
   local result = ""
   local file = io.open(session.temp .. "/result", "rb")
-  if file then result = file:read(8 * 1024 * 1024 + 4096) or ""; file:close() end
+  if file then result = file:read(8 * 1024 * 1024 + 32768) or ""; file:close() end
   cleanup(session)
   if code == 0 then
     local query, records = result:match("^([^%z]*)%z(.*)$")
     if not query then return end
     if query ~= "" then
-      previous = { mode = session.mode, cwd = session.root, ignored = session.ignored, query = query }
+      previous = { mode = session.mode, cwd = session.root, ignored = session.ignored, query = query, line_buf = session.line_buf }
     end
     if not vim.startswith(records, "esc\0") then
       local action, choices = selected(records, session, query)
-      open_result(action, choices, session.root)
+      open_result(action, choices, session)
     end
   elseif code ~= 1 and code ~= 130 then
     notify("Search UI exited (code " .. code .. "): " .. diagnostic)
@@ -141,11 +146,17 @@ local function start(mode, opts)
   end
   M.close()
   local session = { temp = vim.fn.tempname(), root = root, origin = vim.api.nvim_get_current_win(),
-    mode = mode, ignored = opts.ignored }
+    mode = mode, ignored = opts.ignored, line_buf = opts.line_buf }
   local created, err = vim.uv.fs_mkdir(session.temp, PRIVATE_DIR_MODE)
   if not created then notify("Could not create a temporary search directory: " .. tostring(err)); return end
   active = session
   local ok, failure = pcall(function()
+    local source = 'exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" "$NVIM_SEARCH_MODE" "$NVIM_SEARCH_ROOT" "$NVIM_SEARCH_QUERY" "$NVIM_SEARCH_IGNORED"'
+    if not needs_rg and mode ~= "changed" then
+      local message = require("config.search.sources").prepare(session)
+      if message then cleanup(session); notify(message); return end
+      source = 'exec /bin/cat "$NVIM_SEARCH_INPUT"'
+    end
     config.title = " " .. titles[mode] .. (opts.ignored and " (include ignored)" or "") .. " "
     config.title_pos = "center"
     session.buf = vim.api.nvim_create_buf(false, true)
@@ -153,7 +164,6 @@ local function start(mode, opts)
     vim.bo[session.buf].bufhidden = "wipe"
     vim.keymap.set("t", "<C-q>", "<C-q>", { buffer = session.buf, desc = "Send selected results to quickfix" })
     vim.keymap.set("n", "q", M.close, { buffer = session.buf, desc = "Close search" })
-    local source = 'exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" "$NVIM_SEARCH_MODE" "$NVIM_SEARCH_ROOT" "$NVIM_SEARCH_QUERY" "$NVIM_SEARCH_IGNORED"'
     local args = {
       "/bin/sh", "-c", 'umask 077; exec "$NVIM_SEARCH_FZF" "$@" > "$NVIM_SEARCH_RESULT"', "nvim-search",
       "--read0", "--print0", "--delimiter=\t", "--with-nth=4..", "--layout=reverse", "--border=none",
@@ -167,7 +177,7 @@ local function start(mode, opts)
     if mode == "grep" or mode == "literal" then
       args[#args + 1] = "--disabled"
       args[#args + 1] = '--bind=change:reload(sleep 0.12; exec "$NVIM_SEARCH_NVIM" -l "$NVIM_SEARCH_WORKER" "$NVIM_SEARCH_MODE" "$NVIM_SEARCH_ROOT" {q} "$NVIM_SEARCH_IGNORED")'
-    else
+    elseif mode ~= "lines" then
       args[#args + 1] = "--scheme=path"
     end
     session.group = vim.api.nvim_create_augroup("SelfSearch", { clear = true })
@@ -187,6 +197,7 @@ local function start(mode, opts)
         NVIM_SEARCH_NVIM = vim.v.progpath, NVIM_SEARCH_WORKER = worker, NVIM_SEARCH_ROOT = root,
         NVIM_SEARCH_MODE = mode, NVIM_SEARCH_QUERY = query, NVIM_SEARCH_IGNORED = opts.ignored and "1" or "0",
         NVIM_SEARCH_FZF = fzf, NVIM_SEARCH_RG = rg, NVIM_SEARCH_BAT = vim.fn.exepath("bat"),
+        NVIM_SEARCH_INPUT = session.temp .. "/input", NVIM_SEARCH_LINES = session.temp .. "/lines",
         NVIM_SEARCH_RESULT = session.temp .. "/result", NVIM_LOG_FILE = session.temp .. "/worker.log",
         FZF_DEFAULT_COMMAND = source, FZF_DEFAULT_OPTS = "", FZF_DEFAULT_OPTS_FILE = "", SHELL = "/bin/sh",
       },
@@ -202,6 +213,10 @@ function M.files(opts) start("files", opts) end
 function M.grep(opts) start("grep", opts) end
 function M.literal(opts) start("literal", opts) end
 function M.changed(opts) start("changed", opts) end
+function M.recent() start("recent") end
+function M.buffers() start("buffers") end
+function M.modified() start("modified") end
+function M.lines() start("lines") end
 
 function M.word(visual)
   local query
