@@ -1,5 +1,6 @@
 local M = {}
 local paths = require("config.paths")
+local files = require("config.files")
 local lines = require("config.git.lines")
 local ns = vim.api.nvim_create_namespace("reader_git_blame")
 ---@type ReaderBlameOptions
@@ -76,6 +77,7 @@ local function unavailable(captured)
   if inserting or vim.api.nvim_get_mode().mode:match("^[iR]") then return "Insert mode" end
   if not valid(captured.buf) then return "Buffer unavailable" end
   if vim.bo[captured.buf].buftype ~= "" or captured.name == "" then return "Not a file" end
+  if files.large_size(captured.buf) then return "Buffer too large" end
   if vim.bo[captured.buf].modified then return "Unsaved changes" end
   if vim.bo[captured.buf].binary then return "Binary content" end
   local encoding = vim.bo[captured.buf].fileencoding

@@ -8,6 +8,7 @@ It uses Neovim's bundled runtime, Catppuccin, and explicit local Lua modules.
 - Neovim 0.12 or later.
 - `rg` and `fzf` for search; `bat` is optional for highlighted previews.
 - Git for change indicators, blame, diffs, and history.
+- `jq` for the optional JSON preview.
 - A Nerd Font for Explorer icons, or `:ExplorerIconsToggle` for plain labels.
 
 ## Keys and commands
@@ -33,6 +34,8 @@ The leader key is Space.
 | Space mo / `:MarkdownOpen` | Follow a local Markdown link under the cursor |
 | Space fs / `:ReaderSymbols` | Pick a function, method, or class in this buffer |
 | `:MarkdownToggle` | Toggle decoration in the current buffer |
+| `:DiffDisk` | Compare the current text with the saved file |
+| `:JsonPreview` | Preview formatted JSON, including unsaved edits |
 | `:ReaderInfo` | Inspect effective settings and feature status |
 | `:checkhealth config` | Check dependencies and configuration |
 
@@ -81,7 +84,7 @@ skips files that disappear before selection.
 
 Space fr combines the 100 most recently visited files in this session, including
 closed files, with Neovim history. It excludes missing paths and common sensitive
-names such as `.env`, `.ssh` and private keys. This filter only applies to Space fr.
+names such as `.env`, `.ssh` and private keys. Space fi and Space fj apply the same checks. Explicit file and buffer searches can still show these paths.
 
 Buffer pickers show `[+]` for unsaved changes and reuse the selected buffer.
 Their previews show saved content. Space fl previews a snapshot of the current text
@@ -109,6 +112,25 @@ Split sizes follow the available screen space.
 
 Pins and layouts live under `stdpath("state")/reader-projects` as JSON.
 Nothing is restored automatically. No buffer contents are written there.
+
+## File handling
+
+Persistent undo stays off for common sensitive names, including credentials,
+private keys and symlinks to those paths. In-memory undo still works.
+Existing undo files are left in place. This name-based check does not inspect
+file contents or protect other history.
+
+Files over 1 MiB or 20,000 lines open without syntax highlighting, Tree-sitter,
+Git signs or blame. Markdown uses lower limits of 512 KiB and 5,000 lines
+and skips decoration above either limit. You can still edit and save normally.
+
+When the cursor is idle in Normal mode, Neovim checks the current unmodified
+file for external changes if `autoread` is enabled. Use `:DiffDisk` to compare edits
+with disk. It compares decoded text and skips large buffers and files over 1 MiB.
+
+`:JsonPreview` sends a snapshot of the buffer to local `jq`. Input and output
+are limited to 8 MiB each. Both preview commands open a read-only split.
+Use `q` or Esc to close it. Neither command writes the source file.
 
 ## Explorer
 

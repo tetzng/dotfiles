@@ -4,7 +4,8 @@ local buffers, windows = {}, {}
 local initialized = false
 ---@type ReaderFeatureOptions
 local options = require("config.preferences").initial("markdown")
-local max_lines, max_bytes, max_marks = 5000, 512 * 1024, 20000
+local files = require("config.files")
+local max_lines, max_bytes, max_marks = files.markdown_lines, files.markdown_bytes, 20000
 local refresh, request
 
 local function colors()

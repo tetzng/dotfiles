@@ -4,7 +4,8 @@ local ns = vim.api.nvim_create_namespace("reader_git")
 local options = require("config.preferences").initial("git")
 local states, enabled, initialized = {}, options.enabled, false
 local poll
-local MAX_BYTES, MAX_LINES = 1024 * 1024, 20000
+local files = require("config.files")
+local MAX_BYTES, MAX_LINES = files.max_bytes, files.max_lines
 
 local function valid(buf) return vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_is_loaded(buf) end
 local function stop_timer(timer)
@@ -55,9 +56,7 @@ local function run(s, generation, cwd, args, callback)
 end
 
 local function line_text(buf)
-  if vim.api.nvim_buf_line_count(buf) > MAX_LINES or vim.api.nvim_buf_get_offset(buf, vim.api.nvim_buf_line_count(buf)) > MAX_BYTES then
-    return nil
-  end
+  if files.large_size(buf) then return nil end
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   -- Neovim represents both a zero-byte file and a single empty line as {""}.
   -- wordcount observes the internal empty-buffer flag that the line API omits.
@@ -186,6 +185,7 @@ local function queue(buf)
   local s = states[buf]
   if not s or not valid(buf) then return end
   cancel(s)
+  if enabled and files.large_size(buf) then reason(buf, s, "Buffer too large"); return end
   publish(buf, s, { added = 0, changed = 0, removed = 0, reason = enabled and "Updating" or "Disabled" })
   if not enabled then return end
   local timer = vim.uv.new_timer(); s.timer = timer
