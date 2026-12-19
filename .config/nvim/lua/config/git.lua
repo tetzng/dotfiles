@@ -135,13 +135,14 @@ local function refresh(buf)
   local s = states[buf]
   if not s or not valid(buf) then return end
   cancel(s)
-  if not enabled then reason(buf, s, "Disabled"); return end
+  if not enabled then s.root = nil; reason(buf, s, "Disabled"); return end
   local name = vim.api.nvim_buf_get_name(buf)
+  if name ~= s.name then s.root = nil end
   if vim.bo[buf].buftype ~= "" or name == "" then reason(buf, s, "Not a file"); return end
   local text = line_text(buf)
   if not text then reason(buf, s, "Buffer too large"); return end
   local directory = vim.uv.fs_realpath(vim.fs.dirname(name))
-  if not directory then reason(buf, s, "Directory unavailable"); return end
+  if not directory then s.root = nil; reason(buf, s, "Directory unavailable"); return end
   local path = directory .. "/" .. vim.fs.basename(name)
   local stat = vim.uv.fs_lstat(path)
   if stat and stat.type == "link" then reason(buf, s, "Symbolic link"); return end
@@ -152,9 +153,10 @@ local function refresh(buf)
   end
   run(s, generation, directory, { "rev-parse", "--show-toplevel" }, function(code, output)
     if not current() then return end
-    if code ~= 0 then reason(buf, s, "Not a Git repository"); return end
+    if code ~= 0 then s.root = nil; reason(buf, s, "Not a Git repository"); return end
     local root = output:gsub("\n$", "")
-    if path:sub(1, #root + 1) ~= root .. "/" then reason(buf, s, "Path outside repository"); return end
+    if path:sub(1, #root + 1) ~= root .. "/" then s.root = nil; reason(buf, s, "Path outside repository"); return end
+    s.root, s.name = root, name
     local relative = path:sub(#root + 2)
     run(s, generation, root, { "symbolic-ref", "--short", "-q", "HEAD" }, function(branch_code, branch_output)
       if not current() then return end
@@ -170,7 +172,10 @@ local function refresh(buf)
           if not current() then return end
           if large then reason(buf, s, "Index file too large", branch)
           elseif blob_code ~= 0 then reason(buf, s, "Index content unavailable", branch)
-          else paint(buf, s, blob, text, branch) end
+          else
+            s.tick = tick
+            paint(buf, s, blob, text, branch)
+          end
         end)
       end)
     end)
@@ -230,6 +235,56 @@ local function navigate(direction)
     row = next_row
   end
   vim.api.nvim_win_set_cursor(0, { row, 0 })
+end
+
+local function project_hunks()
+  local current = states[vim.api.nvim_get_current_buf()]
+  local old = vim.fn.getqflist({ context = 0 }).context
+  local own = old == "reader.git.hunks"
+  local function empty(message)
+    if own then vim.fn.setqflist({}, "r", { items = {}, title = "Loaded Git changes" }) end
+    vim.notify(message)
+  end
+  if not enabled or not current or not current.root or current.name ~= vim.api.nvim_buf_get_name(0) then
+    return empty("No project Git snapshot available.")
+  end
+  local items = {}
+  for buf, s in pairs(states) do
+    if valid(buf) and vim.bo[buf].buflisted and s.root == current.root and s.tick == vim.api.nvim_buf_get_changedtick(buf)
+      and s.name == vim.api.nvim_buf_get_name(buf) then
+      for _, h in ipairs(s.hunks) do
+        local row = math.max(1, math.min(vim.api.nvim_buf_line_count(buf), h[3]))
+        items[#items + 1] = { bufnr = buf, lnum = row, col = 1, text = ("Index to buffer  -%d +%d"):format(h[2], h[4]) }
+      end
+    end
+  end
+  if #items == 0 then return empty("No current changes in loaded project files.") end
+  table.sort(items, function(a, b)
+    if a.bufnr == b.bufnr then return a.lnum < b.lnum end
+    return states[a.bufnr].name < states[b.bufnr].name
+  end)
+  vim.fn.setqflist({}, own and "r" or " ", { title = "Loaded Git changes", context = "reader.git.hunks", items = items })
+  vim.notify(("%d change locations. Use :cfirst, ]q and [q."):format(#items))
+end
+
+local function conflict(backward)
+  if vim.bo.buftype ~= "" then return end
+  local pattern = [[^\%(<\{7,}\||\{7,}\|=\{7,}\|>\{7,}\)\%(\s\|$\)]]
+  for _ = 1, vim.v.count1 do
+    if vim.fn.search(pattern, backward and "bw" or "w") == 0 then
+      vim.notify("No conflict markers.")
+      return
+    end
+  end
+  if vim.w.reader_conflicts then return end
+  local win = vim.api.nvim_get_current_win()
+  local id = vim.fn.matchadd("ReaderConflict", pattern)
+  vim.w.reader_conflicts = id
+  vim.api.nvim_create_autocmd({ "BufLeave", "WinLeave" }, { once = true, buffer = 0, callback = function()
+    if not vim.api.nvim_win_is_valid(win) then return end
+    pcall(vim.fn.matchdelete, id, win)
+    vim.w[win].reader_conflicts = nil
+  end })
 end
 
 local function preview()
@@ -306,6 +361,7 @@ function M.setup(opts)
     vim.api.nvim_set_hl(0, "ReaderGitAdd", { fg = palette.green })
     vim.api.nvim_set_hl(0, "ReaderGitChange", { fg = palette.yellow })
     vim.api.nvim_set_hl(0, "ReaderGitDelete", { fg = palette.red })
+    vim.api.nvim_set_hl(0, "ReaderConflict", { link = "DiffText" })
   end
   colors()
   local group = vim.api.nvim_create_augroup("ReaderGit", { clear = true })
@@ -326,6 +382,9 @@ function M.setup(opts)
   vim.api.nvim_create_user_command("GitToggle", function()
     set_enabled(not enabled)
   end, { desc = "Toggle read-only Git signs" })
+  vim.api.nvim_create_user_command("GitHunks", project_hunks, { desc = "List changes across loaded project files" })
+  vim.keymap.set("n", "]x", function() conflict(false) end, { desc = "Next conflict marker" })
+  vim.keymap.set("n", "[x", function() conflict(true) end, { desc = "Previous conflict marker" })
   vim.api.nvim_create_user_command("GitPreview", preview, { desc = "Preview nearest index-to-buffer Git hunk" })
   vim.keymap.set("n", "]c", function() navigate(1) end, { desc = "Next Git hunk", silent = true })
   vim.keymap.set("n", "[c", function() navigate(-1) end, { desc = "Previous Git hunk", silent = true })

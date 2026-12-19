@@ -173,6 +173,18 @@ Saved lines can move if they still map to one contiguous range in HEAD.
 Unsaved changes, new lines, and ambiguous ranges leave the register untouched.
 The command does not check whether the commit has been pushed.
 
+Use `:GitHunks` for a quickfix list of the most recently computed
+index-to-buffer changes in loaded, listed files in this repository.
+Pending and stale buffer positions are skipped. Start with `:cfirst`,
+move with ]q and [q, and use Space q to inspect or close the list.
+Use ]x and [x to jump between conflict markers and highlight them
+until you leave the window.
+
+Space jc (`:JjChanges`) and Space jo (`:JjOperations`) show up to 100 recent
+ancestors or operations. Pick a row to inspect the change or operation.
+Both commands require jj and use the last local snapshot. Run `jj status`
+in the shell first to include newer edits.
+
 ## Document navigation
 
 Space mt lists headings marked with hashes or underlines. Space mo follows
