@@ -36,6 +36,8 @@ The leader key is Space.
 | `:MarkdownToggle` | Toggle decoration in the current buffer |
 | `:DiffDisk` | Compare the current text with the saved file |
 | `:JsonPreview` | Preview formatted JSON, including unsaved edits |
+| `:RelativeNumberToggle` | Toggle relative line numbers in this window |
+| `:ReadingToggle` | Toggle a simplified reading view |
 | `:ReaderInfo` | Inspect effective settings and feature status |
 | `:checkhealth config` | Check dependencies and configuration |
 
@@ -136,6 +138,19 @@ The statusline shows a repository-relative path when possible, plus the
 line, column and progress through the buffer. It highlights read-only files
 and macro recording. Non-UTF-8 encodings, CRLF endings and large buffer sizes
 appear when relevant. Narrow windows favor the filename and unsaved state.
+
+## Reading
+
+Markdown and plain text wrap at word boundaries by default, except in large
+buffers. The cursor line follows the active editor. Relative numbers switch
+to absolute numbers in Insert mode.
+
+Use `:ReadingToggle` to wrap text and hide line numbers, signs and whitespace
+markers. Run it again to restore the previous window options. Leaving the
+buffer also restores them.
+
+In normal editing windows, `n`, `N`, Ctrl-d and Ctrl-u center the cursor after
+moving. Esc clears search highlighting and yanked text flashes briefly.
 
 ## Explorer
 
