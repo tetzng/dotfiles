@@ -12,6 +12,7 @@ Ctrl-Q to the application in the active pane. A single Ctrl-Q now reaches
 Yazi in Zellij. Use Ctrl-Alt-Q to quit Zellij.
 
 tmux uses `tmux-256color` where available and falls back to `screen-256color`.
-Check `infocmp "$TERM"` on remote hosts before relying on the same features
+WezTerm uses `xterm-256color`. The RGB rule also applies to other clients
+with that TERM value. Check `infocmp "$TERM"` on remote hosts before relying on the same features
 over SSH. In a new session, check pane splits, the prefix indicator, selection
 copying and color output. Verify placement on each display when using WezTerm.
