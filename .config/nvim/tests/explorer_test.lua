@@ -248,7 +248,7 @@ test("delayed directory reads honor the latest target and subsequent keyboard na
     assert(selected(view, "late-b.txt") and vim.api.nvim_get_current_win() == origin)
     pending = {}
     vim.api.nvim_set_current_win(view.win); key("R")
-    wait_for(function() return pending[two] end, "refresh did not start")
+    wait_for(function() return pending[one] and pending[two] end, "refresh did not start")
     choose(view, "README.md")
     pending[two](); pending[one]()
     wait_for(function() return find(view, "late-b.txt") end, "refresh did not finish")
