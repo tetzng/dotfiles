@@ -16,6 +16,10 @@ local function preview(encoded, number)
   if not path or not line or line < 1 then return end
   if vim.env.NVIM_SEARCH_MODE == "lines" then path = vim.env.NVIM_SEARCH_LINES end
   if path == "" then io.write("No saved file to preview.\n"); return end
+  if not require("config.paths").searchable(vim.env.NVIM_SEARCH_MODE, vim.env.NVIM_SEARCH_ROOT, path) then
+    io.write("Preview unavailable.\n")
+    return
+  end
   local stat = uv.fs_stat(path)
   if not stat or stat.type ~= "file" then
     io.write("Could not read file.\n")

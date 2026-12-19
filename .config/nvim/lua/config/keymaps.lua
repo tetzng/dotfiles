@@ -11,6 +11,8 @@ vim.keymap.set("n", "<leader>fr", function() require("config.search").recent() e
 vim.keymap.set("n", "<leader>fb", function() require("config.search").buffers() end, { desc = "Find buffers" })
 vim.keymap.set("n", "<leader>bm", function() require("config.search").modified() end, { desc = "Find modified buffers" })
 vim.keymap.set("n", "<leader>fl", function() require("config.search").lines() end, { desc = "Find a line in this buffer" })
+vim.keymap.set("n", "<leader>fi", function() require("config.search").pins() end, { desc = "Search pinned files" })
+vim.keymap.set("n", "<leader>fj", function() require("config.search").jumps() end, { desc = "Search jumps" })
 vim.keymap.set("n", "<leader>q", function() require("config.navigation").quickfix() end, { desc = "Toggle quickfix" })
 vim.keymap.set("n", "<leader>bd", function() require("config.navigation").close() end, { desc = "Close buffer and keep splits" })
 vim.keymap.set("n", "<leader>bo", function() require("config.navigation").others() end, { desc = "Close other unmodified buffers" })

@@ -53,6 +53,10 @@ function M.setup()
     require("config.search").grep({ query = [[\b(TODO|FIXME|NOTE)\b]], cwd = command.args, ignored = command.bang })
   end, { nargs = "?", bang = true, complete = "dir", desc = "Find TODO, FIXME and NOTE markers" })
 
+  api.nvim_create_user_command("ReaderPin", function() require("config.project").toggle() end, { desc = "Toggle a project pin" })
+  api.nvim_create_user_command("ReaderSessionSave", function() require("config.session").save() end, { desc = "Save project splits" })
+  api.nvim_create_user_command("ReaderSessionRestore", function() require("config.session").restore() end, { desc = "Reopen project splits in a new tab" })
+
   api.nvim_create_user_command("Explorer", function(command)
     local explorer = require("config.explorer")
     if command.args == "" then explorer.toggle() else explorer.open({ cwd = command.args }) end

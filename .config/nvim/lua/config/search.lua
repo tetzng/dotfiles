@@ -5,7 +5,7 @@ local worker = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/search/w
 local PRIVATE_DIR_MODE = tonumber("700", 8)
 local active, previous
 local titles = { files = "Files", grep = "Search", literal = "Literal", changed = "Changes",
-  recent = "Recent", buffers = "Buffers", modified = "Modified", lines = "Lines" }
+  recent = "Recent", buffers = "Buffers", modified = "Modified", lines = "Lines", pins = "Pins", jumps = "Jumps" }
 
 local function notify(message)
   vim.notify(message, vim.log.levels.WARN, { title = "Search" })
@@ -67,6 +67,7 @@ local function selected(result, session, query)
   local buffers = {}
   local function valid(entry)
     if session.buffers then return require("config.search.sources").resolve(session, entry) end
+    if not paths.searchable(session.mode, session.root, entry.path) then return false end
     if entry.tag ~= (version and version(entry.path)) or vim.fn.filereadable(entry.path) == 0 then return false end
     return not live or matches_buffer(entry, buffers)
   end
@@ -106,7 +107,8 @@ local function open_result(action, choices, session)
     local command = ({ ["ctrl-v"] = "vsplit", ["ctrl-x"] = "split", ["ctrl-t"] = "tabnew" })[action]
     if command then vim.api.nvim_cmd({ cmd = command }, {}) end
     vim.api.nvim_set_current_buf(buf)
-    if session.mode ~= "grep" and session.mode ~= "literal" and session.mode ~= "lines" then return end
+    if session.mode ~= "grep" and session.mode ~= "literal" and session.mode ~= "lines"
+      and session.mode ~= "jumps" then return end
     local line = math.min(entry.lnum, vim.api.nvim_buf_line_count(0))
     local text = vim.api.nvim_buf_get_lines(0, line - 1, line, false)[1] or ""
     vim.api.nvim_win_set_cursor(0, { line, math.min(entry.col - 1, #text) })
@@ -272,6 +274,8 @@ function M.files(opts) start("files", opts) end
 function M.grep(opts) start("grep", opts) end
 function M.literal(opts) start("literal", opts) end
 function M.changed(opts) start("changed", opts) end
+function M.pins() start("pins", { cwd = require("config.project").root() }) end
+function M.jumps() start("jumps") end
 function M.recent() start("recent") end
 function M.buffers() start("buffers") end
 function M.modified() start("modified") end
